@@ -1,0 +1,2 @@
+#define NNUE_RESOURCE_ID 101
+NNUE_RESOURCE_ID RCDATA "nn_train/nnue_params8_q.bin"

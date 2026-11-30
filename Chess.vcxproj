@@ -169,10 +169,10 @@
     <ClCompile Include="piece.cpp" />
     <ClCompile Include="zobrist_hash.cpp" />
   </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="nnue_resource.rc" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-  <Target Name="CopyNetworkWeights" AfterTargets="Build">
-    <Copy SourceFiles="$(ProjectDir)nn_train\nnue_params8_q.bin" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
-  </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>
