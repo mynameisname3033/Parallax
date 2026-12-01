@@ -8,7 +8,7 @@ Read [Parallax Details](Parallax%20Details.md) for a walkthrough of the engine.
 
 ## Play against it
 
-1. **Download** and **extract** the ZIP on a 64-bit Windows PC with an AVX2-capable CPU. Keep `Chess.exe` and `nnue_params8_q.bin` together.
+1. **Download** and **extract** the ZIP on a 64-bit Windows PC with an AVX2-capable CPU..
 2. In a UCI-compatible **chess GUI** such as Cute Chess, open the engine settings, add a new engine, choose UCI, and select the extracted `Chess.exe`.
 3. **Start a game** and select the engine as your opponent.
 
@@ -49,4 +49,4 @@ Note that x is in milleseconds. After the search, the line beginning with `bestm
 
 ## Build from source
 
-Open `Chess.sln` in Visual Studio with the Desktop development with C++ workload, the MSVC v143 toolset, and the Windows SDK installed. Select **Release** and **x64**, then build the solution. The build copies the network weights from `nn_train` next to `build\x64\Release\Chess.exe`.
+Open `Chess.sln` in Visual Studio with the Desktop development with C++ workload, the MSVC v143 toolset, and the Windows SDK installed. Select **Release** and **x64**, then build the solution.
