@@ -341,6 +341,9 @@ int main()
 		}
 	}
 
+	// stdin can close (EOF) mid-search without a "quit"; stop the worker before freeing
+	// the weights it reads, and so std::thread's destructor doesn't call std::terminate.
+	join_search();
 	destroy_parameters();
 	return 0;
 }

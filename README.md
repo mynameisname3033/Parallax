@@ -4,7 +4,7 @@ I’m Akhil, a high schooler, and I started building Parallax because I wanted t
 
 LLM assisted through partial feedback from Claude, but the code is handwritten.
 
-[Download for Windows x64 (AVX2)](https://github.com/mynameisname3033/Parallax/releases/download/v1.0.0/Parallax-v1.0.0.exe)
+[Download for Windows x64 (AVX2)](https://github.com/mynameisname3033/Parallax/releases/download/v1.0.1/Parallax-v1.0.1.exe)
 
 Read [Parallax Details](Parallax%20Details.md) for a walkthrough of the engine.
 
