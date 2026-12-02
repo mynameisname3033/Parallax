@@ -16,7 +16,7 @@ Additionally, I sometimes host an open running bot, [ParallaxEngine](https://lic
 
 ## Playing strength
 
-Parallax played 1,328 local games against **six engines** at 10+0.1. Each opening from the opening book was played twice, with colors reversed. The **CCRL 40/15** column gives each opponent's reference rating. All match results are from Parallax's perspective, with draws worth half a point.
+Parallax 1.0.0 vs CCRL 40/15 engines (own testing: 1,328 games at 10+0.1, Ryzen 7 7700X, 1 thread, 512 MB hash; each opening from the [opening book](https://github.com/official-stockfish/books) played twice with colors reversed. Opponent ratings are CCRL 40/15; scores are from Parallax's perspective, draws = ½ point.)
 
 | Opponent | CCRL 40/15 | Games | Wins–draws–losses | Score | Elo difference (approx. 95% interval) |
 |---|---:|---:|---:|---:|---:|
