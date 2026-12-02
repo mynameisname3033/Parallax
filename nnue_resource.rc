@@ -3,8 +3,16 @@
 #define NNUE_RESOURCE_ID 101
 NNUE_RESOURCE_ID RCDATA "nn_train/nnue_params8_q.bin"
 
-#define PARALLAX_VER_BIN 1,0,0,0
-#define PARALLAX_VER_STR "1.0.0"
+// The version comes from the ParallaxVersion property in Chess.vcxproj; these are fallbacks only.
+#ifndef PARALLAX_VER_BIN
+#define PARALLAX_VER_BIN 0,0,0,0
+#endif
+#ifndef PARALLAX_VER_STR
+#define PARALLAX_VER_STR "0.0.0"
+#endif
+#ifndef PARALLAX_FILENAME
+#define PARALLAX_FILENAME "Parallax.exe"
+#endif
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION     PARALLAX_VER_BIN
@@ -24,7 +32,7 @@ BEGIN
             VALUE "FileVersion",      PARALLAX_VER_STR
             VALUE "InternalName",     "Parallax"
             VALUE "LegalCopyright",   "Copyright (c) 2026 Akhil. MIT License."
-            VALUE "OriginalFilename", "Parallax.exe"
+            VALUE "OriginalFilename", PARALLAX_FILENAME
             VALUE "ProductName",      "Parallax"
             VALUE "ProductVersion",   PARALLAX_VER_STR
             VALUE "Comments",         "Open-source UCI chess engine. Embedded RCDATA resource 101 holds the NNUE network weights."

@@ -16,6 +16,15 @@
 #include "parameters.h"
 #include "options.h"
 
+// PARALLAX_VERSION (e.g. 1.0.1) is injected by the build from ParallaxVersion in Chess.vcxproj.
+#define PARALLAX_STR2(x) #x
+#define PARALLAX_STR(x) PARALLAX_STR2(x)
+#ifdef PARALLAX_VERSION
+#define PARALLAX_VER_STR PARALLAX_STR(PARALLAX_VERSION)
+#else
+#define PARALLAX_VER_STR "dev"
+#endif
+
 static uint64_t perft(const board& chess_board, int depth)
 {
 	if (depth == 0)
@@ -100,11 +109,15 @@ int main()
 	{
 		if (input == "uci")
 		{
-			std::cout << "id name Parallax" << std::endl;
+			std::cout << "id name Parallax " << PARALLAX_VER_STR << std::endl;
 			std::cout << "id author Akhil" << std::endl;
 
+			std::cout << "option name Hash type spin default 512 min 1 max 65536" << std::endl;
 			std::cout << "option name Ponder type check default false" << std::endl;
 
+#ifdef PARALLAX_TUNING
+			// Tuning parameters are only advertised in tuning builds. They are always
+			// accepted via setoption (see option_map), just not listed here.
 			std::cout << "option name MAX_THINKING_TIME_MS type spin default 15000 min 0 max 10000000" << std::endl;
 			std::cout << "option name MIN_THINKING_TIME_MS type spin default 5 min 0 max 10000000" << std::endl;
 			std::cout << "option name TIME_DIVISOR type spin default 25 min 1 max 500" << std::endl;
@@ -184,7 +197,7 @@ int main()
 			std::cout << "option name MIN_CHECK_EXTENSION_DEPTH_REMAINING type spin default 2 min 0 max " << MAX_DEPTH << std::endl;
 			std::cout << "option name MAX_CHECK_EXTENSIONS type spin default 2 min 0 max 10" << std::endl;
 
-			std::cout << "option name Hash type spin default 512 min 1 max 65536" << std::endl;
+#endif
 
 			std::cout << "uciok" << std::endl;
 		}
