@@ -2,7 +2,7 @@
 
 I’m Akhil, a high schooler, and I started building Parallax because I wanted to understand how a chess engine chooses a move. I wrote up the decisions I made along the way, from fitting a move into 16 bits to teaching the engine to evaluate a position. It searches ahead with alpha-beta pruning and evaluates positions with an efficiently updatable neural network (NNUE). You can play against it or use it to analyze a position in a chess GUI.
 
-[Download for Windows x64 (AVX2)](https://github.com/mynameisname3033/Chess/releases/latest/download/Chess-windows-x64-avx2.zip)
+[Download for Windows x64 (AVX2)](https://github.com/mynameisname3033/Parallax/releases/download/v1.0.0/Chess.exe)
 
 Read [Parallax Details](Parallax%20Details.md) for a walkthrough of the engine.
 
@@ -16,7 +16,7 @@ Additionally, I sometimes host an open running bot, [ParallaxEngine](https://lic
 
 ## Playing strength
 
-Parallax played 1,328 local games against **six engines** at 10 seconds per side plus 0.1 seconds per move. Each opening was played twice, with colors reversed. The **CCRL 40/15** column gives each opponent's reference rating. All match results are from Parallax's perspective, with draws worth half a point.
+Parallax played 1,328 local games against **six engines** at 10+0.1. Each opening from the opening book was played twice, with colors reversed. The **CCRL 40/15** column gives each opponent's reference rating. All match results are from Parallax's perspective, with draws worth half a point.
 
 | Opponent | CCRL 40/15 | Games | Wins–draws–losses | Score | Elo difference (approx. 95% interval) |
 |---|---:|---:|---:|---:|---:|
