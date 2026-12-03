@@ -10,8 +10,8 @@ Read [Parallax Details](Parallax%20Details.md) for a walkthrough of the engine.
 
 ## Play against it
 
-1. **Download** and **extract** the ZIP on a 64-bit Windows PC with an AVX2-capable CPU..
-2. In a UCI-compatible **chess GUI** such as Cute Chess, open the engine settings, add a new engine, choose UCI, and select the extracted `Chess.exe`.
+1. **Download** `Parallax-v1.0.1.exe` on a 64-bit Windows PC with an AVX2-capable CPU. The neural network is built into the exe, so no other files are needed.
+2. In a UCI-compatible **chess GUI** such as Cute Chess, open the engine settings, add a new engine, choose UCI, and select `Parallax-v1.0.1.exe`.
 3. **Start a game** and select the engine as your opponent.
 
 Additionally, I sometimes host an open running bot, [ParallaxEngine](https://lichess.org/@/ParallaxEngine), on Lichess.
