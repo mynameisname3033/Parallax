@@ -1,6 +1,7 @@
 import chess
 import chess.pgn
 import chess.engine
+import hashlib
 import random
 import multiprocessing as mp
 import time
@@ -10,19 +11,42 @@ OUT_PATH = "labels.txt"
 CHECKPOINT_PATH = "pgn_checkpoint.txt"
 STOCKFISH_PATH = r"C:/Users/akhil/Downloads/stockfish-windows-x86-64-avx2/stockfish/stockfish-windows-x86-64-avx2.exe"
 
-MAX_GAMES = 100_000_000
+MAX_GAMES = 1_000_000_000
 MOVE_SAMPLE_PROB = 0.12
+
+# Stockfish scales its eval toward 0 as the 50-move counter grows; the net cannot
+# see the counter, so those labels would be noise. The engine applies that damping
+# itself after inference instead.
+MAX_HALFMOVE_CLOCK = 20
 
 EVAL_NODES_SHALLOW = 1_500
 EVAL_NODES_DEEP = 15_000
+
+# Max allowed |deep - shallow| disagreement: a flat margin plus a fraction of the
+# eval, so the filter is not too strict near 0 and too loose in won positions.
+STABILITY_MARGIN_CP = 100
+STABILITY_MARGIN_FRAC = 0.1
 
 BATCH_SIZE = 4096
 NUM_WORKERS = 14
 STOCKFISH_THREADS_PER_WORKER = 1
 
-def eval_loop(input_queue, output_queue):
+
+def dedup_key(fen):
+    # Placement, side to move, castling, en passant -- clocks ignored. Stored as an
+    # 8-byte digest instead of the string to keep the set small at 100M+ positions.
+    key = " ".join(fen.split(" ")[:4])
+    return int.from_bytes(hashlib.blake2b(key.encode("ascii"), digest_size=8).digest(), "little")
+
+
+def start_engine():
     engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH_PATH)
     engine.configure({"Threads": STOCKFISH_THREADS_PER_WORKER, "Hash": 128})
+    return engine
+
+
+def eval_loop(input_queue, output_queue):
+    engine = start_engine()
     nonvolatile_positions_evaluated = 0
 
     try:
@@ -37,7 +61,17 @@ def eval_loop(input_queue, output_queue):
                 try:
                     shallow_res = engine.analyse(board, chess.engine.Limit(nodes=EVAL_NODES_SHALLOW))
                     final_res = engine.analyse(board, chess.engine.Limit(nodes=EVAL_NODES_DEEP))
-                except (chess.engine.EngineError, chess.engine.EngineTerminatedError):
+                except chess.engine.EngineTerminatedError:
+                    # The engine process is gone: every later analyse() would fail too,
+                    # silently discarding the rest of the data. Restart it and skip this FEN.
+                    print(f"[Worker-{mp.current_process().pid}] Stockfish died on {fen}, restarting.")
+                    try:
+                        engine.quit()
+                    except Exception:
+                        pass
+                    engine = start_engine()
+                    continue
+                except chess.engine.EngineError:
                     continue
 
                 shallow_score_obj = shallow_res.get("score")
@@ -48,8 +82,7 @@ def eval_loop(input_queue, output_queue):
 
                 # Quiet == the deep search's best move is not a capture. An empty PV
                 # means no legal move (stalemate), which is not a position we want to
-                # train on either -- previously those slipped through, since a stalemate
-                # has no legal captures.
+                # train on either.
                 final_pv = final_res.get("pv")
                 if not final_pv:
                     continue
@@ -60,7 +93,7 @@ def eval_loop(input_queue, output_queue):
                 shallow_cp = shallow_score_obj.relative.score(mate_score=100_000)
                 final_cp = final_score_obj.relative.score(mate_score=100_000)
 
-                if abs(final_cp - shallow_cp) > 100:
+                if abs(final_cp - shallow_cp) > STABILITY_MARGIN_CP + STABILITY_MARGIN_FRAC * abs(final_cp):
                     continue
 
                 cp_eval = final_score_obj.white().score(mate_score=100_000)
@@ -75,23 +108,15 @@ def eval_loop(input_queue, output_queue):
                     print(f"[Worker-{mp.current_process().pid}] Nonvolatile positions evaluated: {nonvolatile_positions_evaluated}")
 
     finally:
-        engine.quit()
+        try:
+            engine.quit()
+        except Exception:
+            pass
         output_queue.put(None)
 
+
 def writer_process(output_queue):
-    seen = set()
-
-    try:
-        with open(OUT_PATH, "r", encoding="utf-8") as labels:
-            for line in labels:
-                parts = line.split("\t")
-                if parts:
-                    fen = parts[0]
-                    dedup_key = " ".join(fen.split(" ")[:4])
-                    seen.add(dedup_key)
-    except FileNotFoundError:
-        pass
-
+    # Deduplication happens in main(), before positions reach Stockfish.
     finished_workers = 0
     positions_written = 0
 
@@ -105,20 +130,32 @@ def writer_process(output_queue):
                 continue
 
             fen, cp_eval = item
-            dedup_key = " ".join(fen.split(" ")[:4])
-            if dedup_key in seen:
-                continue
-            seen.add(dedup_key)
-
             out.write(f"{fen}\t{cp_eval}\n")
             positions_written += 1
             if positions_written % 5000 == 0:
                 print(f"[Writer] Positions written: {positions_written}")
 
+
+def load_seen():
+    seen = set()
+    try:
+        with open(OUT_PATH, "r", encoding="utf-8") as labels:
+            for line in labels:
+                fen = line.split("\t", 1)[0].strip()
+                if fen:
+                    seen.add(dedup_key(fen))
+    except FileNotFoundError:
+        pass
+    return seen
+
+
 def main():
     mp.set_start_method("spawn", force=True)
     input_queue = mp.Queue(maxsize=100_000)
     output_queue = mp.Queue(maxsize=50_000)
+
+    seen = load_seen()
+    print(f"[Main] Loaded {len(seen)} already-labelled positions for deduplication.")
 
     workers = []
     for _ in range(NUM_WORKERS):
@@ -131,6 +168,7 @@ def main():
 
     games_done = 0
     fens_sent = 0
+    duplicates_skipped = 0
     start = time.time()
     batch = []
     start_offset = 0
@@ -140,8 +178,10 @@ def main():
             start_offset = int(f.readline().strip())
             games_done = int(f.readline().strip())
         print(f"[Main] Resuming from byte {start_offset}, game {games_done}")
-    except:
+    except FileNotFoundError:
         print("[Main] Starting from beginning.")
+    except ValueError:
+        raise SystemExit(f"[Main] {CHECKPOINT_PATH} is corrupt; fix or delete it before running.")
 
     with open(PGN_PATH, "r", encoding="utf-8") as pgn:
         pgn.seek(start_offset)
@@ -160,7 +200,10 @@ def main():
                 if random.random() > MOVE_SAMPLE_PROB:
                     continue
 
-                if board.is_checkmate() or board.is_check():
+                if board.is_check():
+                    continue
+
+                if board.halfmove_clock > MAX_HALFMOVE_CLOCK:
                     continue
 
                 # Quietness is decided in the worker from the deep search's best move,
@@ -169,7 +212,17 @@ def main():
                 # tripling endgames; "best move is not a capture" keeps the phase
                 # distribution within a few percent of the true one.
                 fen = board.fen()
+
+                # Deduplicate before evaluation so Stockfish never spends time on a
+                # position that would be thrown away (common in the opening).
+                key = dedup_key(fen)
+                if key in seen:
+                    duplicates_skipped += 1
+                    continue
+                seen.add(key)
+
                 batch.append(fen)
+                fens_sent += 1
 
                 if len(batch) >= BATCH_SIZE:
                     while input_queue.qsize() > 20_000 / BATCH_SIZE:
@@ -178,18 +231,15 @@ def main():
                     input_queue.put(batch)
                     batch = []
 
-                fens_sent += 1
-
             if games_done % 5000 == 0:
                 pos = pgn.tell()
                 with open(CHECKPOINT_PATH, "w") as f:
                     f.write(f"{pos}\n{games_done}\n")
                 end = time.time()
-                print(f"[Main] Games processed: {games_done}, FENs queued: {fens_sent}, Input queue size: {input_queue.qsize()}, Time: {end - start:.2f}s")
+                print(f"[Main] Games processed: {games_done}, FENs queued: {fens_sent}, Duplicates skipped: {duplicates_skipped}, Input queue size: {input_queue.qsize()}, Time: {end - start:.2f}s")
 
         if batch:
             input_queue.put(batch)
-            fens_sent += len(batch)
 
     print("[Main] Finished parsing PGN. Sending shutdown signals...")
     for _ in range(NUM_WORKERS):
@@ -199,6 +249,7 @@ def main():
         p.join()
     writer.join()
     print(f"Done! All jobs complete. Games processed: {games_done}")
+
 
 if __name__ == "__main__":
     main()
