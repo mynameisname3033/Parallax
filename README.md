@@ -4,14 +4,14 @@ I’m Akhil, a high schooler, and I started building Parallax because I wanted t
 
 LLM assisted through partial feedback from Claude, but the code is handwritten.
 
-[Download for Windows x64 (AVX2)](https://github.com/mynameisname3033/Parallax/releases/download/v1.0.1/Parallax-v1.0.1.exe)
+[Download for Windows x64 (AVX2)](https://github.com/mynameisname3033/Parallax/releases/download/v1.0.2/Parallax-v1.0.2.exe)
 
 Read [Parallax Details](Parallax%20Details.md) for a walkthrough of the engine.
 
 ## Play against it
 
-1. **Download** `Parallax-v1.0.1.exe` on a 64-bit Windows PC with an AVX2-capable CPU. The neural network is built into the exe, so no other files are needed.
-2. In a UCI-compatible **chess GUI** such as Cute Chess, open the engine settings, add a new engine, choose UCI, and select `Parallax-v1.0.1.exe`.
+1. **Download** `Parallax-v1.0.2.exe` on a 64-bit Windows PC with an AVX2-capable CPU. The neural network is built into the exe, so no other files are needed.
+2. In a UCI-compatible **chess GUI** such as Cute Chess, open the engine settings, add a new engine, choose UCI, and select `Parallax-v1.0.2.exe`.
 3. **Start a game** and select the engine as your opponent.
 
 Additionally, I sometimes host an open running bot, [ParallaxEngine](https://lichess.org/@/ParallaxEngine), on Lichess.
@@ -31,9 +31,11 @@ Parallax 1.0.0 vs CCRL 40/15 engines (own testing: 1,328 games at 10+0.1, Ryzen 
 
 Match lengths varied because testing stopped early when the evidence favored either engine strongly enough. Results against the larger samples suggest roughly 3170-3245, but my games were 10+0.1 rather than CCRL's 40/15, so treat this as a rough estimate.
 
+Since then, Parallax 1.0.1 has been listed on the official CCRL 2m+1 list with a rating of 3223.
+
 ## Try a search from the terminal
 
-Open **PowerShell** in the extracted folder and run `.\Chess.exe`. Enter these commands one line at a time:
+Open **PowerShell** in the folder where you saved the engine and run `.\Parallax-v1.0.2.exe`. Enter these commands one line at a time:
 
 ```text
 uci
@@ -44,11 +46,11 @@ Look for `uciok`, then `readyok`. Then:
 
 ```text
 position startpos
-go movetime x
+go movetime 2000
 ```
 
-Note that x is in milleseconds. After the search, the line beginning with `bestmove` gives the engine's reply as Black. Enter `quit` to exit.
+Note that 2000 is in milliseconds. After the search, the line beginning with `bestmove` gives the engine's chosen move for White. Enter `quit` to exit.
 
 ## Build from source
 
-Open `Chess.sln` in Visual Studio with the Desktop development with C++ workload, the MSVC v143 toolset, and the Windows SDK installed. Select **Release** and **x64**, then build the solution.
+Open `Chess.sln` in Visual Studio with the Desktop development with C++ workload, the MSVC v145 toolset, and the Windows SDK installed. Select **Release** and **x64**, then build the solution.
