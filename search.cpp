@@ -28,7 +28,7 @@ static int pv_length[MAX_DEPTH + 1];
 
 static transposition_table tt;
 
-void resize_tt(int mb) { tt.resize(mb); }
+bool resize_tt(int mb) { return tt.resize(mb); }
 
 static uint16_t killer_actions[MAX_DEPTH + 1][3];
 static int history_heuristic[COLOR_NB][64][64];
@@ -1039,13 +1039,22 @@ static __forceinline std::tuple<int, int, bool> choose_search_times(const go_par
 	if (time_left_ms <= 0)
 		return { MIN_THINKING_TIME_MS, MIN_THINKING_TIME_MS, true };
 
-	time_left_ms -= MIN_THINKING_TIME_MS;
-	int thinking_time_ms = time_left_ms / TIME_DIVISOR + inc_ms * (INC_FRACTION / 100.0f);
+	// What can really be spent on this move: the clock minus a margin for GUI/network lag.
+	// The increment is only credited after the move is made, so it must never push the
+	// budget past this, however large it is compared with the time left.
+	int available_ms = std::max(time_left_ms - MOVE_OVERHEAD_MS, 1);
+
+	int thinking_time_ms = time_left_ms / TIME_DIVISOR + (int)(inc_ms * (INC_FRACTION / 100.0f));
 
 	thinking_time_ms = std::min(thinking_time_ms, MAX_THINKING_TIME_MS);
-	thinking_time_ms = std::max(thinking_time_ms, MIN_THINKING_TIME_MS);
+	thinking_time_ms = std::min(thinking_time_ms, available_ms / 2);
+	thinking_time_ms = std::max(thinking_time_ms, std::min(MIN_THINKING_TIME_MS, available_ms));
 
-	return { (int)(thinking_time_ms * (HARD_LIMIT_MULTIPLIER / 100.0f)), thinking_time_ms, false };
+	int hard_limit_ms = (int)(thinking_time_ms * (HARD_LIMIT_MULTIPLIER / 100.0f));
+	hard_limit_ms = std::min(hard_limit_ms, available_ms * 3 / 4);
+	hard_limit_ms = std::max(hard_limit_ms, 1);
+
+	return { hard_limit_ms, thinking_time_ms, false };
 }
 
 uint16_t get_best_action(const board& chess_board, action_list& legal_actions, const go_params& params)
@@ -1325,7 +1334,7 @@ uint16_t get_best_action(const board& chess_board, action_list& legal_actions, c
 		if (g_ponder.load())
 			continue;
 
-		if (params.depth != -1 && depth >= params.depth || params.nodes != -1 && nodes >= params.nodes)
+		if (params.depth != -1 && depth >= params.depth || params.nodes != -1 && nodes >= (uint64_t)params.nodes)
 			break;
 
 		auto limit_now = std::chrono::steady_clock::now();

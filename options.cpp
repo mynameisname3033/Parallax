@@ -5,6 +5,7 @@
 
 int MAX_THINKING_TIME_MS = 15000;
 int MIN_THINKING_TIME_MS = 5;
+int MOVE_OVERHEAD_MS = 30;
 int TIME_DIVISOR = 25;
 
 int NODE_TM_BASE = 152;
@@ -89,6 +90,7 @@ std::unordered_map<std::string, int*> option_map =
 {
 	{"MAX_THINKING_TIME_MS", &MAX_THINKING_TIME_MS},
 	{"MIN_THINKING_TIME_MS", &MIN_THINKING_TIME_MS},
+	{"MoveOverhead", &MOVE_OVERHEAD_MS},
 	{"TIME_DIVISOR", &TIME_DIVISOR},
 
 	{"NODE_TM_BASE", &NODE_TM_BASE},

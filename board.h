@@ -65,20 +65,32 @@ struct board
 			halfmove_clock = 0;
 		}
 
-		int square = 56;
+		// Every rank must describe exactly 8 squares, and there must be 8 ranks.
+		int rank = 7;
+		int file = 0;
 
 		for (char c : placement)
 		{
 			if (c == '/')
 			{
-				square -= 16;
+				if (file != 8 || rank == 0)
+					return false;
+
+				--rank;
+				file = 0;
 			}
-			else if (isdigit(c))
+			else if (c >= '1' && c <= '8')
 			{
-				square += (c - '0');
+				file += c - '0';
+				if (file > 8)
+					return false;
 			}
 			else
 			{
+				if (file >= 8)
+					return false;
+
+				int square = rank * 8 + file;
 				int color = isupper(c) ? WHITE : BLACK;
 				int piece;
 
@@ -101,9 +113,12 @@ struct board
 				if (piece == KING)
 					king_square[color] = square;
 
-				++square;
+				++file;
 			}
 		}
+
+		if (rank != 0 || file != 8)
+			return false;
 
 		side_to_move = (side == "w") ? WHITE : BLACK;
 
@@ -121,10 +136,31 @@ struct board
 			}
 		}
 
+		// Drop castling rights the FEN claims but the pieces don't allow: castling
+		// would otherwise move a rook that isn't there.
+		if (squares[4] != create_full_piece(WHITE, KING))
+			castling_rights &= ~(CASTLE_WHITE_KINGSIDE_RIGHT | CASTLE_WHITE_QUEENSIDE_RIGHT);
+		if (squares[7] != create_full_piece(WHITE, ROOK))
+			castling_rights &= ~CASTLE_WHITE_KINGSIDE_RIGHT;
+		if (squares[0] != create_full_piece(WHITE, ROOK))
+			castling_rights &= ~CASTLE_WHITE_QUEENSIDE_RIGHT;
+		if (squares[60] != create_full_piece(BLACK, KING))
+			castling_rights &= ~(CASTLE_BLACK_KINGSIDE_RIGHT | CASTLE_BLACK_QUEENSIDE_RIGHT);
+		if (squares[63] != create_full_piece(BLACK, ROOK))
+			castling_rights &= ~CASTLE_BLACK_KINGSIDE_RIGHT;
+		if (squares[56] != create_full_piece(BLACK, ROOK))
+			castling_rights &= ~CASTLE_BLACK_QUEENSIDE_RIGHT;
+
 		if (ep != "-")
 		{
+			if (ep.size() < 2)
+				return false;
+
 			int file = ep[0] - 'a';
 			int rank = ep[1] - '1';
+			if (file < 0 || file > 7 || rank != (side_to_move == WHITE ? 5 : 2))
+				return false;
+
 			en_passant_square = rank * 8 + file;
 		}
 

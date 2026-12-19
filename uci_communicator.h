@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include "board.h"
 
@@ -12,7 +13,7 @@ struct go_params
 
 	int movetime = -1;
 	int depth = -1;
-	int nodes = -1;
+	int64_t nodes = -1;
 
 	bool infinite = false;
 	bool ponder = false;

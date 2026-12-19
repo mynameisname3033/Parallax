@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <algorithm>
+#include <new>
 #include <xmmintrin.h>
 #include "options.h"
 
@@ -67,7 +68,10 @@ struct transposition_table
 
 		// Reallocates the table to (approximately, rounded down to a power
 		// of two clusters) the requested size in MB. Wipes all entries.
-		__forceinline void resize(int mb)
+		// The new table is allocated before the old one is freed: if the
+		// allocation fails, the current table is kept and false is returned.
+		// With no table yet, it falls back to smaller sizes until one fits.
+		__forceinline bool resize(int mb)
 		{
 			uint64_t bytes = (uint64_t)std::max(mb, 1) * 1024ull * 1024ull;
 			uint64_t cluster_count = bytes / sizeof(TTCluster);
@@ -78,11 +82,22 @@ struct transposition_table
 			while ((pow2 << 1) <= cluster_count)
 				pow2 <<= 1;
 
+			TTCluster* new_table = new (std::nothrow) TTCluster[pow2];
+			while (!new_table && !table && pow2 > 1)
+			{
+				pow2 >>= 1;
+				new_table = new (std::nothrow) TTCluster[pow2];
+			}
+
+			if (!new_table)
+				return false;
+
 			delete[] table;
-			table = new TTCluster[pow2];
+			table = new_table;
 			mask = pow2 - 1;
 			total_slots = pow2 * CLUSTER_SIZE;
 			clear();
+			return true;
 		}
 
 		__forceinline void prefetch(uint64_t key) const

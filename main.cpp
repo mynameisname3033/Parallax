@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <string>
@@ -114,6 +115,7 @@ int main()
 
 			std::cout << "option name Hash type spin default 512 min 1 max 65536" << std::endl;
 			std::cout << "option name Ponder type check default false" << std::endl;
+			std::cout << "option name MoveOverhead type spin default 30 min 0 max 5000" << std::endl;
 
 #ifdef PARALLAX_TUNING
 			// Tuning parameters are only advertised in tuning builds. They are always
@@ -234,11 +236,25 @@ int main()
 			{
 				try
 				{
-					*it->second = std::stoi(value_str);
-					init_LAR_table();
+					int value = std::stoi(value_str);
 
 					if (name == "Hash")
-						resize_tt(HASH_MB);
+					{
+						value = std::clamp(value, 1, 65536);
+
+						if (!resize_tt(value))
+						{
+							uci_send("info string Could not allocate " + std::to_string(value) + " MB for Hash; keeping the previous " + std::to_string(HASH_MB) + " MB table");
+							continue;
+						}
+					}
+					else if (name == "MoveOverhead")
+					{
+						value = std::clamp(value, 0, 5000);
+					}
+
+					*it->second = value;
+					init_LAR_table();
 				}
 				catch (...) {}
 			}
