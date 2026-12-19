@@ -51,6 +51,7 @@ static uint64_t nodes = 0;
 static bool search_aborted;
 static std::chrono::steady_clock::time_point search_start_time;
 static int search_hard_limit_ms;
+static uint64_t search_node_limit = UINT64_MAX;
 
 static std::atomic<bool> g_stop { false };
 static std::atomic<bool> g_ponder { false };
@@ -96,6 +97,9 @@ static __forceinline bool should_abort()
 
 	check_ponder_transition();
 
+	if (nodes >= search_node_limit)
+		return true;
+
 	auto now = std::chrono::steady_clock::now();
 	auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - search_start_time).count();
 	return elapsed >= search_hard_limit_ms;
@@ -129,6 +133,30 @@ void init_LAR_table()
 			LAR_table[i][depth_remaining] = reduction;
 		}
 	}
+}
+
+// Mate scores are stored in the TT relative to the node, not the root.
+static __forceinline int16_t score_to_tt(int score, int ply)
+{
+	if (score > MATE_THRESHOLD)
+		return (int16_t)(score + ply);
+	if (score < -MATE_THRESHOLD)
+		return (int16_t)(score - ply);
+	return (int16_t)score;
+}
+
+// Score of a node that is_draw() called a draw: a checkmate on the move that reached
+// the 50-move limit still counts as checkmate.
+static int draw_or_mate_score(const board& chess_board, int ply)
+{
+	if (chess_board.halfmove_clock >= 100)
+	{
+		int color = chess_board.side_to_move;
+		if (is_square_attacked(chess_board, chess_board.king_square[color], color ^ 1) && generate_legal_actions(chess_board).count == 0)
+			return -INF + ply;
+	}
+
+	return 0;
 }
 
 static __forceinline int get_static_eval(const board& chess_board, const NNUE& net)
@@ -268,7 +296,7 @@ static int quiescence(const board& chess_board, const NNUE& net, int alpha, int 
 	}
 
 	if (chess_board.is_draw(absolute_depth))
-		return 0;
+		return draw_or_mate_score(chess_board, absolute_depth);
 
 	const TTEntry* entry = tt.probe(chess_board.hash);
 
@@ -472,7 +500,7 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 	pv_length[depth] = depth;
 
 	if (chess_board.is_draw(depth))
-		return 0;
+		return draw_or_mate_score(chess_board, depth);
 
 	if (depth >= MAX_DEPTH)
 		return quiescence(chess_board, net, alpha, beta, 1, depth, prev_action_1, prev_piece_1, prev_action_2, prev_piece_2);
@@ -575,7 +603,7 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 
 				if (verify >= beta)
 				{
-					tt.add(key, 0, beta, static_eval, depth_remaining, LOWERBOUND, false);
+					tt.add(key, 0, score_to_tt(beta, depth), static_eval, depth_remaining, LOWERBOUND, false);
 					return beta;
 				}
 			}
@@ -846,7 +874,9 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 			if (search_aborted)
 				return 0;
 
-			if (score > alpha)
+			// In a non-PV node the window is already null, so the re-search only differs
+			// (and is only needed) when the first search was reduced.
+			if (score > alpha && (is_pv || search_depth < new_depth))
 			{
 				int research_depth = std::max(new_depth, search_depth);
 				score = -negamax(temp_board, temp_net, research_depth, -beta, -alpha, depth + 1, action, moving_piece, prev_action_1, prev_piece_1, check_extensions, child_history_extensions);
@@ -977,15 +1007,9 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 		}
 	}
 
-	int16_t tt_score_store = best_score;
-	if (tt_score_store > MATE_THRESHOLD)
-		tt_score_store += depth;
-	else if (tt_score_store < -MATE_THRESHOLD)
-		tt_score_store -= depth;
-
 	if (excluded_action == 0)
 	{
-		tt.add(key, best_action, tt_score_store, static_eval, depth_remaining, flag, false);
+		tt.add(key, best_action, score_to_tt(best_score, depth), static_eval, depth_remaining, flag, false);
 	}
 
 	return best_score;
@@ -1077,6 +1101,7 @@ uint16_t get_best_action(const board& chess_board, action_list& legal_actions, c
 	net.build_accumulator(chess_board);
 
 	nodes = 0;
+	search_node_limit = params.nodes != -1 ? (uint64_t)params.nodes : UINT64_MAX;
 
 	search_aborted = false;
 	search_start_time = std::chrono::steady_clock::now();
@@ -1230,6 +1255,11 @@ uint16_t get_best_action(const board& chess_board, action_list& legal_actions, c
 				}
 
 				search_alpha = std::max(search_alpha, score);
+
+				// Fail-high: the window is widened and the iteration re-searched below,
+				// so searching the remaining moves now would only waste time.
+				if (search_alpha >= search_beta)
+					break;
 			}
 
 			if (search_aborted)

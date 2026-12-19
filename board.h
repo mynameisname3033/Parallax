@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <cctype>
@@ -9,6 +10,7 @@
 #include "action.h"
 #include "zobrist_hash.h"
 #include "options.h"
+#include "init.h"
 
 enum castling_rights : uint8_t
 {
@@ -26,7 +28,11 @@ struct board
 	uint64_t hash;
 	uint64_t pawn_king_hash;
 
-	uint64_t repetition_stack[128];
+	// Ring buffer of the positions since the last irreversible move. repetition_idx counts
+	// every position pushed; only the newest REPETITION_SLOTS are kept, which is plenty
+	// since a repetition that old cannot change the search.
+	static constexpr int REPETITION_SLOTS = 128;
+	uint64_t repetition_stack[REPETITION_SLOTS];
 	int repetition_idx;
 	int halfmove_clock;
 
@@ -162,6 +168,10 @@ struct board
 				return false;
 
 			en_passant_square = rank * 8 + file;
+
+			// As in make_action: drop an en passant square no pawn can capture onto.
+			if (!(pawn_attacks[side_to_move ^ 1][en_passant_square] & pieces[side_to_move][PAWN]))
+				en_passant_square = -1;
 		}
 
 		pawn_king_hash = 0;
@@ -180,7 +190,7 @@ struct board
 		hash = zobrist_hash(*this);
 
 		repetition_idx = 0;
-		repetition_stack[repetition_idx++] = hash;
+		push_repetition();
 
 		return true;
 	}
@@ -278,16 +288,21 @@ struct board
 
 				side_to_move ^= 1;
 
-				if (repetition_idx < 128)
-					repetition_stack[repetition_idx++] = hash;
+				push_repetition();
 
 				return;
 			}
 
+			// Only record an en passant square when an enemy pawn could capture onto it, so
+			// positions that differ only by an unusable en passant square hash the same.
 			if (action_flags == DOUBLE_PAWN)
 			{
-				en_passant_square = color == WHITE ? to - 8 : to + 8;
-				hash ^= zobrist_ep[en_passant_square & 7];
+				int ep_square = color == WHITE ? to - 8 : to + 8;
+				if (pawn_attacks[color][ep_square] & pieces[color ^ 1][PAWN])
+				{
+					en_passant_square = ep_square;
+					hash ^= zobrist_ep[en_passant_square & 7];
+				}
 			}
 
 			if (action_flags == EN_PASSANT)
@@ -379,8 +394,7 @@ struct board
 
 			side_to_move ^= 1;
 
-			if (repetition_idx < 128)
-				repetition_stack[repetition_idx++] = hash;
+			push_repetition();
 
 			return;
 		}
@@ -405,8 +419,12 @@ struct board
 
 		side_to_move ^= 1;
 
-		if (repetition_idx < 128)
-			repetition_stack[repetition_idx++] = hash;
+		push_repetition();
+	}
+
+	__forceinline void push_repetition()
+	{
+		repetition_stack[repetition_idx++ & (REPETITION_SLOTS - 1)] = hash;
 	}
 
 	__forceinline void make_null_action()
@@ -422,8 +440,7 @@ struct board
 		++halfmove_clock;
 
 		repetition_idx = 0;
-		if (repetition_idx < 128)
-			repetition_stack[repetition_idx++] = hash;
+		push_repetition();
 	}
 
 	__forceinline bool is_draw(int ply) const
@@ -436,9 +453,11 @@ struct board
 		int root_idx = repetition_idx - ply - 1;
 		int matches = 0;
 
-		for (int i = start; i >= 0; i -= 2)
+		int oldest = std::max(repetition_idx - REPETITION_SLOTS, 0);
+
+		for (int i = start; i >= oldest; i -= 2)
 		{
-			if (repetition_stack[i] == hash)
+			if (repetition_stack[i & (REPETITION_SLOTS - 1)] == hash)
 			{
 				if (i >= root_idx)
 					return true;

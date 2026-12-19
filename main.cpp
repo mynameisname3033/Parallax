@@ -110,98 +110,102 @@ int main()
 	{
 		if (input == "uci")
 		{
-			std::cout << "id name Parallax " << PARALLAX_VER_STR << std::endl;
-			std::cout << "id author Akhil" << std::endl;
+			// Built up and sent in one piece, under the output lock like every other reply.
+			std::ostringstream out;
 
-			std::cout << "option name Hash type spin default 512 min 1 max 65536" << std::endl;
-			std::cout << "option name Ponder type check default false" << std::endl;
-			std::cout << "option name MoveOverhead type spin default 30 min 0 max 5000" << std::endl;
+			out << "id name Parallax " << PARALLAX_VER_STR << '\n';
+			out << "id author Akhil" << '\n';
+
+			out << "option name Hash type spin default 512 min 1 max 65536" << '\n';
+			out << "option name Ponder type check default false" << '\n';
+			out << "option name MoveOverhead type spin default 30 min 0 max 5000" << '\n';
 
 #ifdef PARALLAX_TUNING
 			// Tuning parameters are only advertised in tuning builds. They are always
 			// accepted via setoption (see option_map), just not listed here.
-			std::cout << "option name MAX_THINKING_TIME_MS type spin default 15000 min 0 max 10000000" << std::endl;
-			std::cout << "option name MIN_THINKING_TIME_MS type spin default 5 min 0 max 10000000" << std::endl;
-			std::cout << "option name TIME_DIVISOR type spin default 25 min 1 max 500" << std::endl;
+			out << "option name MAX_THINKING_TIME_MS type spin default 15000 min 0 max 10000000" << '\n';
+			out << "option name MIN_THINKING_TIME_MS type spin default 5 min 0 max 10000000" << '\n';
+			out << "option name TIME_DIVISOR type spin default 25 min 1 max 500" << '\n';
 
-			std::cout << "option name NODE_TM_BASE type spin default 152 min 0 max 400" << std::endl;
-			std::cout << "option name NODE_TM_SCALE type spin default 120 min 0 max 400" << std::endl;
-			std::cout << "option name NODE_TM_MIN type spin default 60 min 1 max 400" << std::endl;
-			std::cout << "option name NODE_TM_MAX type spin default 140 min 1 max 400" << std::endl;
+			out << "option name NODE_TM_BASE type spin default 152 min 0 max 400" << '\n';
+			out << "option name NODE_TM_SCALE type spin default 120 min 0 max 400" << '\n';
+			out << "option name NODE_TM_MIN type spin default 60 min 1 max 400" << '\n';
+			out << "option name NODE_TM_MAX type spin default 140 min 1 max 400" << '\n';
 
-			std::cout << "option name INC_FRACTION type spin default 75 min 0 max 200" << std::endl;
-			std::cout << "option name HARD_LIMIT_MULTIPLIER type spin default 250 min 100 max 1000" << std::endl;
-			std::cout << "option name INSTABILITY_DIVISOR type spin default 5 min 1 max 100" << std::endl;
-			std::cout << "option name MAX_INSTABILITY_FACTOR type spin default 150 min 100 max 500" << std::endl;
-			std::cout << "option name STABILITY_DECREMENT type spin default 2 min 0 max 50" << std::endl;
-			std::cout << "option name MAX_STABILITY_STEPS type spin default 5 min 0 max 50" << std::endl;
-			std::cout << "option name MIN_TIME_FACTOR type spin default 40 min 1 max 100" << std::endl;
-			std::cout << "option name SOFT_TO_HARD_MULTIPLIER type spin default 2 min 1 max 10" << std::endl;
+			out << "option name INC_FRACTION type spin default 75 min 0 max 200" << '\n';
+			out << "option name HARD_LIMIT_MULTIPLIER type spin default 250 min 100 max 1000" << '\n';
+			out << "option name INSTABILITY_DIVISOR type spin default 5 min 1 max 100" << '\n';
+			out << "option name MAX_INSTABILITY_FACTOR type spin default 150 min 100 max 500" << '\n';
+			out << "option name STABILITY_DECREMENT type spin default 2 min 0 max 50" << '\n';
+			out << "option name MAX_STABILITY_STEPS type spin default 5 min 0 max 50" << '\n';
+			out << "option name MIN_TIME_FACTOR type spin default 40 min 1 max 100" << '\n';
+			out << "option name SOFT_TO_HARD_MULTIPLIER type spin default 2 min 1 max 10" << '\n';
 
-			std::cout << "option name GEN_AGE_WEIGHT type spin default 8 min 0 max 256" << std::endl;
+			out << "option name GEN_AGE_WEIGHT type spin default 8 min 0 max 256" << '\n';
 
-			std::cout << "option name MIN_LAR_INDEX type spin default 4 min 0 max 218" << std::endl;
-			std::cout << "option name MIN_LAR_DEPTH_REMAINING type spin default 3 min 0 max " << MAX_DEPTH << std::endl;
-			std::cout << "option name LAR_REDUCTION_DIVISOR type spin default 7 min 1 max 100" << std::endl;
+			out << "option name MIN_LAR_INDEX type spin default 4 min 0 max 218" << '\n';
+			out << "option name MIN_LAR_DEPTH_REMAINING type spin default 3 min 0 max " << MAX_DEPTH << '\n';
+			out << "option name LAR_REDUCTION_DIVISOR type spin default 7 min 1 max 100" << '\n';
 
-			std::cout << "option name MAX_HISTORY_EXTENSION type spin default 1 min 0 max 4" << std::endl;
-			std::cout << "option name HISTORY_EXTENSION_THRESHOLD type spin default 3 min 1 max 20" << std::endl;
+			out << "option name MAX_HISTORY_EXTENSION type spin default 1 min 0 max 4" << '\n';
+			out << "option name HISTORY_EXTENSION_THRESHOLD type spin default 3 min 1 max 20" << '\n';
 
-			std::cout << "option name USE_HISTORY_EXTENSION_CAP type spin default 1 min 0 max 1" << std::endl;
-			std::cout << "option name MAX_HISTORY_EXTENSIONS_PER_LINE type spin default 3 min 0 max " << MAX_DEPTH << std::endl;
+			out << "option name USE_HISTORY_EXTENSION_CAP type spin default 1 min 0 max 1" << '\n';
+			out << "option name MAX_HISTORY_EXTENSIONS_PER_LINE type spin default 3 min 0 max " << MAX_DEPTH << '\n';
 
-			std::cout << "option name PV_DEPTH_ADDITION type spin default 1 min 0 max 10" << std::endl;
+			out << "option name PV_DEPTH_ADDITION type spin default 1 min 0 max 10" << '\n';
 
-			std::cout << "option name MAX_HEURISTIC_VALUE type spin default 16384 min 0 max 1000000" << std::endl;
+			out << "option name MAX_HEURISTIC_VALUE type spin default 16384 min 0 max 1000000" << '\n';
 
-			std::cout << "option name HISTORY_REDUCTION_DIVISOR type spin default 4000 min 1 max 100000" << std::endl;
-			std::cout << "option name CONTINUATION_REDUCTION_DIVISOR type spin default 3000 min 1 max 100000" << std::endl;
-			std::cout << "option name CAPTURE_REDUCTION_DIVISOR type spin default 3000 min 1 max 100000" << std::endl;
-			std::cout << "option name HEURISTIC_REDUCTION_THRESHOLD type spin default 20 min 0 max 100000" << std::endl;
+			out << "option name HISTORY_REDUCTION_DIVISOR type spin default 4000 min 1 max 100000" << '\n';
+			out << "option name CONTINUATION_REDUCTION_DIVISOR type spin default 3000 min 1 max 100000" << '\n';
+			out << "option name CAPTURE_REDUCTION_DIVISOR type spin default 3000 min 1 max 100000" << '\n';
+			out << "option name HEURISTIC_REDUCTION_THRESHOLD type spin default 20 min 0 max 100000" << '\n';
 
-			std::cout << "option name CAPTURE_HISTORY_SEE_SCORE_DIVISOR type spin default 16 min 1 max 4096" << std::endl;
+			out << "option name CAPTURE_HISTORY_SEE_SCORE_DIVISOR type spin default 16 min 1 max 4096" << '\n';
 
-			std::cout << "option name CORR_WEIGHT type spin default 8 min 1 max 1024" << std::endl;
-			std::cout << "option name CORR_GRAIN type spin default 256 min 1 max 4096" << std::endl;
-			std::cout << "option name CORR_MAX type spin default 16384 min 1 max 1048576" << std::endl;
+			out << "option name CORR_WEIGHT type spin default 8 min 1 max 1024" << '\n';
+			out << "option name CORR_GRAIN type spin default 256 min 1 max 4096" << '\n';
+			out << "option name CORR_MAX type spin default 16384 min 1 max 1048576" << '\n';
 
-			std::cout << "option name BASE_LAP_INDEX type spin default 3 min 0 max 218" << std::endl;
-			std::cout << "option name MAX_LAP_DEPTH_REMAINING type spin default 2 min 0 max " << MAX_DEPTH << std::endl;
+			out << "option name BASE_LAP_INDEX type spin default 3 min 0 max 218" << '\n';
+			out << "option name MAX_LAP_DEPTH_REMAINING type spin default 2 min 0 max " << MAX_DEPTH << '\n';
 
-			std::cout << "option name ASPIRATION_WINDOW type spin default 35 min 5 max 500" << std::endl;
+			out << "option name ASPIRATION_WINDOW type spin default 35 min 5 max 500" << '\n';
 
-			std::cout << "option name MAX_QUIESCENCE_DEPTH type spin default 30 min 0 max 64" << std::endl;
-			std::cout << "option name MAX_QUIET_QUIESCENCE_CHECK_DEPTH type spin default 2 min 0 max " << MAX_DEPTH << std::endl;
+			out << "option name MAX_QUIESCENCE_DEPTH type spin default 30 min 0 max 64" << '\n';
+			out << "option name MAX_QUIET_QUIESCENCE_CHECK_DEPTH type spin default 2 min 0 max " << MAX_DEPTH << '\n';
 
-			std::cout << "option name MAX_RFP_DEPTH_REMAINING type spin default 3 min 0 max " << MAX_DEPTH << std::endl;
-			std::cout << "option name RFP_MARGIN_MULTIPLIER type spin default 150 min -2500 max 2500" << std::endl;
+			out << "option name MAX_RFP_DEPTH_REMAINING type spin default 3 min 0 max " << MAX_DEPTH << '\n';
+			out << "option name RFP_MARGIN_MULTIPLIER type spin default 150 min -2500 max 2500" << '\n';
 
-			std::cout << "option name MAX_FP_DEPTH_REMAINING type spin default 1 min 0 max " << MAX_DEPTH << std::endl;
-			std::cout << "option name FP_MARGIN_MULTIPLIER type spin default 150 min -2500 max 2500" << std::endl;
+			out << "option name MAX_FP_DEPTH_REMAINING type spin default 1 min 0 max " << MAX_DEPTH << '\n';
+			out << "option name FP_MARGIN_MULTIPLIER type spin default 150 min -2500 max 2500" << '\n';
 
-			std::cout << "option name MAX_RAZOR_DEPTH_REMAINING type spin default 3 min 0 max " << MAX_DEPTH << std::endl;
-			std::cout << "option name RAZOR_MARGIN type spin default 300 min 0 max 2000" << std::endl;
+			out << "option name MAX_RAZOR_DEPTH_REMAINING type spin default 3 min 0 max " << MAX_DEPTH << '\n';
+			out << "option name RAZOR_MARGIN type spin default 300 min 0 max 2000" << '\n';
 
-			std::cout << "option name MIN_NULL_PRUNING_DEPTH_REMAINING type spin default 3 min 0 max " << MAX_DEPTH << std::endl;
-			std::cout << "option name BASE_NULL_PRUNING_VERIFICATION_REDUCTION type spin default 3 min 0 max 10" << std::endl;
-			std::cout << "option name NULL_PRUNING_VERIFICATION_REDUCTION_DIVISOR type spin default 6 min 1 max 100" << std::endl;
+			out << "option name MIN_NULL_PRUNING_DEPTH_REMAINING type spin default 3 min 0 max " << MAX_DEPTH << '\n';
+			out << "option name BASE_NULL_PRUNING_VERIFICATION_REDUCTION type spin default 3 min 0 max 10" << '\n';
+			out << "option name NULL_PRUNING_VERIFICATION_REDUCTION_DIVISOR type spin default 6 min 1 max 100" << '\n';
 
-			std::cout << "option name MIN_SE_DEPTH_REMAINING type spin default 6 min 0 max " << MAX_DEPTH << std::endl;
-			std::cout << "option name SE_DEPTH_REMAINING_MIN_REDUCTION type spin default 3 min 0 max 100" << std::endl;
-			std::cout << "option name SE_MARGIN_MULTIPLIER type spin default 2 min 0 max 1000" << std::endl;
-			std::cout << "option name SE_REDUCTION_BASE type spin default 1 min 0 max 100" << std::endl;
-			std::cout << "option name SE_REUCTION_DIVISOR type spin default 2 min 1 max 100" << std::endl;
-			std::cout << "option name SE_DOUBLE_EXTENSION_MARGIN type spin default 300 min 0 max 2000" << std::endl;
+			out << "option name MIN_SE_DEPTH_REMAINING type spin default 6 min 0 max " << MAX_DEPTH << '\n';
+			out << "option name SE_DEPTH_REMAINING_MIN_REDUCTION type spin default 3 min 0 max 100" << '\n';
+			out << "option name SE_MARGIN_MULTIPLIER type spin default 2 min 0 max 1000" << '\n';
+			out << "option name SE_REDUCTION_BASE type spin default 1 min 0 max 100" << '\n';
+			out << "option name SE_REUCTION_DIVISOR type spin default 2 min 1 max 100" << '\n';
+			out << "option name SE_DOUBLE_EXTENSION_MARGIN type spin default 300 min 0 max 2000" << '\n';
 
-			std::cout << "option name MIN_IID_DEPTH_REMAINING type spin default 6 min 0 max " << MAX_DEPTH << std::endl;
-			std::cout << "option name IID_DEPTH_REDUCTION type spin default 3 min 0 max 10" << std::endl;
+			out << "option name MIN_IID_DEPTH_REMAINING type spin default 6 min 0 max " << MAX_DEPTH << '\n';
+			out << "option name IID_DEPTH_REDUCTION type spin default 3 min 0 max 10" << '\n';
 
-			std::cout << "option name MIN_CHECK_EXTENSION_DEPTH_REMAINING type spin default 2 min 0 max " << MAX_DEPTH << std::endl;
-			std::cout << "option name MAX_CHECK_EXTENSIONS type spin default 2 min 0 max 10" << std::endl;
+			out << "option name MIN_CHECK_EXTENSION_DEPTH_REMAINING type spin default 2 min 0 max " << MAX_DEPTH << '\n';
+			out << "option name MAX_CHECK_EXTENSIONS type spin default 2 min 0 max 10" << '\n';
 
 #endif
 
-			std::cout << "uciok" << std::endl;
+			out << "uciok";
+			uci_send(out.str());
 		}
 		else if (input == "isready")
 		{
@@ -211,7 +215,7 @@ int main()
 		{
 			NNUE net;
 			net.build_accumulator(chess_board);
-			std::cout << "eval " << net.forward(chess_board.side_to_move) << std::endl;
+			uci_send("eval " + std::to_string(net.forward(chess_board.side_to_move)));
 		}
 		else if (input.rfind("setoption", 0) == 0)
 		{
