@@ -71,7 +71,7 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros">
     <!-- Single source of truth for the release version: drives the exe name and its VERSIONINFO. -->
-    <ParallaxVersion>1.0.1</ParallaxVersion>
+    <ParallaxVersion>1.0.2</ParallaxVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <TargetName>Parallax-v$(ParallaxVersion)</TargetName>
