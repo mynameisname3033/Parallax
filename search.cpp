@@ -60,6 +60,10 @@ static bool was_pondering;
 static uint16_t ponder_action;
 
 static std::mutex output_mutex;
+static bool search_output = true;
+
+void set_search_output(bool enabled) { search_output = enabled; }
+uint64_t get_search_nodes() { return nodes; }
 
 void uci_send(const std::string& line)
 {
@@ -1341,7 +1345,8 @@ uint16_t get_best_action(const board& chess_board, action_list& legal_actions, c
 			<< " hashfull " << tt.hashfull()
 			<< " pv " << pv_string;
 
-		uci_send(info.str());
+		if (search_output)
+			uci_send(info.str());
 
 		time_factor *= 1.0f - (STABILITY_DECREMENT / 100.0f) * std::min(best_action_stability, MAX_STABILITY_STEPS);
 		time_factor = std::max(time_factor, MIN_TIME_FACTOR / 100.0f);
