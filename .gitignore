@@ -13,6 +13,8 @@ nn_train/*
 !nn_train/init.py
 !nn_train/train.py
 nn_train/init_cloud.py
+nn_train/sprt.py
+nn_train/sprt_out/
 
 # User-specific files
 *.rsuser
