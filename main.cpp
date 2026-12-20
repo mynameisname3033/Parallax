@@ -146,7 +146,7 @@ static void run_bench(int depth)
 {
 	if (!resize_tt(BENCH_HASH_MB))
 	{
-		uci_send("info string bench: could not allocate " + std::to_string(BENCH_HASH_MB) + " MB for the hash table");
+		uci_send("bench: could not allocate " + std::to_string(BENCH_HASH_MB) + " MB for the hash table");
 		return;
 	}
 
@@ -176,7 +176,7 @@ static void run_bench(int depth)
 		total_nodes += nodes;
 		total_ms += std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
 
-		uci_send("info string bench position " + std::to_string(i + 1) + "/" + std::to_string(count) + " nodes " + std::to_string(nodes));
+		uci_send("Position " + std::to_string(i + 1) + "/" + std::to_string(count) + ": " + std::to_string(nodes) + " nodes");
 	}
 
 	set_search_output(true);
