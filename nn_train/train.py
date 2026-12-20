@@ -294,7 +294,8 @@ def compress():
             if not line:
                 continue
             try:
-                fen, cp_str = line.split("\t")
+                # Old files have 2 columns (fen, cp); init_cloud.py writes more after cp.
+                fen, cp_str = line.split("\t")[:2]
                 board = chess.Board(fen)
                 cp = int(cp_str)
                 if board.turn == chess.BLACK:
