@@ -1,9 +1,9 @@
 import chess
 import chess.pgn
-import chess.engine
 import hashlib
 import random
 import multiprocessing as mp
+import subprocess
 import time
 
 PGN_PATH = "dataset.pgn"
@@ -26,6 +26,11 @@ EVAL_NODES_DEEP = 15_000
 # eval, so the filter is not too strict near 0 and too loose in won positions.
 STABILITY_MARGIN_CP = 100
 STABILITY_MARGIN_FRAC = 0.1
+
+# A kept position needs |deep| <= MAX_LABEL_CP and |deep - shallow| <= MARGIN + FRAC * |deep|,
+# so |shallow| can be at most this. Above it the deep search cannot produce a label: skip it.
+MAX_LABEL_CP = 2000
+SKIP_DEEP_ABOVE_CP = STABILITY_MARGIN_CP + (1 + STABILITY_MARGIN_FRAC) * MAX_LABEL_CP
 
 # Deduplicate across games only up to this ply: that is where almost all duplicates
 # are, and a set over every labelled position grows to 10+ GB at 100M+ labels. Later
@@ -51,11 +56,85 @@ def fen_ply(fen):
     return 2 * (int(fields[5]) - 1) + (fields[1] == "b")
 
 
+MATE_SCORE = 100_000
+
+
+class EngineDied(Exception):
+    pass
+
+
+class UciEngine:
+    """Bare-bones UCI client over pipes. python-chess's engine wrapper (an asyncio event
+    loop, full parsing and validation of every info line) cost ~1.7 ms of the ~19.6 ms
+    each position took; this reads only the final score and the first PV move."""
+
+    def __init__(self, path, hash_mb):
+        self.proc = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        self._send("uci")
+        self._wait_for("uciok")
+        self._send(f"setoption name Threads value {STOCKFISH_THREADS_PER_WORKER}")
+        self._send(f"setoption name Hash value {hash_mb}")
+        self._send("ucinewgame")
+        self._send("isready")
+        self._wait_for("readyok")
+
+    def _send(self, line):
+        try:
+            self.proc.stdin.write(line + "\n")
+            self.proc.stdin.flush()
+        except OSError as e:
+            raise EngineDied from e
+
+    def _readline(self):
+        line = self.proc.stdout.readline()
+        if not line:
+            raise EngineDied
+        return line
+
+    def _wait_for(self, token):
+        while self._readline().strip() != token:
+            pass
+
+    def analyse(self, fen, nodes):
+        """Search fen for `nodes` nodes. Returns (score, best): score in centipawns from
+        the side to move's view, a mate as +-(MATE_SCORE - plies) like python-chess's
+        score(mate_score=MATE_SCORE); best is the first PV move in UCI form. Either is
+        None if the engine gave none (e.g. stalemate)."""
+        self._send(f"position fen {fen}")
+        self._send(f"go nodes {nodes}")
+        score = best = None
+        while True:
+            line = self._readline()
+            if line.startswith("bestmove"):
+                return score, best
+            if not line.startswith("info") or line.startswith("info string"):
+                continue
+            # Later lines overwrite earlier ones, as in python-chess's analyse().
+            tokens = line.split()
+            if "score" in tokens:
+                i = tokens.index("score")
+                kind, value = tokens[i + 1], int(tokens[i + 2])
+                if kind == "cp":
+                    score = value
+                else:
+                    score = MATE_SCORE - value if value > 0 else -MATE_SCORE - value
+            if "pv" in tokens:
+                i = tokens.index("pv")
+                if i + 1 < len(tokens):
+                    best = tokens[i + 1]
+
+    def quit(self):
+        try:
+            self._send("quit")
+            self.proc.wait(timeout=5)
+        except (EngineDied, subprocess.TimeoutExpired):
+            self.proc.kill()
+
+
 def start_engine():
-    engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH_PATH)
     # A 16.5k-node search barely fills 16 MB; more just spreads it over cold memory.
-    engine.configure({"Threads": STOCKFISH_THREADS_PER_WORKER, "Hash": 16})
-    return engine
+    return UciEngine(STOCKFISH_PATH, 16)
 
 
 def eval_loop(input_queue, output_queue):
@@ -69,12 +148,13 @@ def eval_loop(input_queue, output_queue):
                 break
 
             for fen in batch:
-                board = chess.Board(fen)
-
                 try:
-                    shallow_res = engine.analyse(board, chess.engine.Limit(nodes=EVAL_NODES_SHALLOW))
-                    final_res = engine.analyse(board, chess.engine.Limit(nodes=EVAL_NODES_DEEP))
-                except chess.engine.EngineTerminatedError:
+                    shallow_cp, _ = engine.analyse(fen, EVAL_NODES_SHALLOW)
+                    if shallow_cp is None or abs(shallow_cp) > SKIP_DEEP_ABOVE_CP:
+                        final_cp = best = None
+                    else:
+                        final_cp, best = engine.analyse(fen, EVAL_NODES_DEEP)
+                except EngineDied:
                     # The engine process is gone: every later analyse() would fail too,
                     # silently discarding the rest of the data. Restart it and skip this FEN.
                     print(f"[Worker-{mp.current_process().pid}] Stockfish died on {fen}, restarting.")
@@ -84,34 +164,24 @@ def eval_loop(input_queue, output_queue):
                         pass
                     engine = start_engine()
                     continue
-                except chess.engine.EngineError:
+
+                if final_cp is None or best is None:
                     continue
 
-                shallow_score_obj = shallow_res.get("score")
-                final_score_obj = final_res.get("score")
-
-                if shallow_score_obj is None or final_score_obj is None:
-                    continue
-
-                # Quiet == the deep search's best move is not a capture. An empty PV
+                # Quiet == the deep search's best move is not a capture. No best move
                 # means no legal move (stalemate), which is not a position we want to
-                # train on either.
-                final_pv = final_res.get("pv")
-                if not final_pv:
+                # train on either; that and a skipped deep search were handled above.
+                board = chess.Board(fen)
+                move = chess.Move.from_uci(best)
+                if board.is_capture(move) or move.promotion:
                     continue
-
-                if board.is_capture(final_pv[0]) or final_pv[0].promotion:
-                    continue
-
-                shallow_cp = shallow_score_obj.relative.score(mate_score=100_000)
-                final_cp = final_score_obj.relative.score(mate_score=100_000)
 
                 if abs(final_cp - shallow_cp) > STABILITY_MARGIN_CP + STABILITY_MARGIN_FRAC * abs(final_cp):
                     continue
 
-                cp_eval = final_score_obj.white().score(mate_score=100_000)
+                cp_eval = final_cp if board.turn == chess.WHITE else -final_cp
 
-                if abs(cp_eval) > 2000:
+                if abs(cp_eval) > MAX_LABEL_CP:
                     continue
 
                 output_queue.put((fen, cp_eval))
