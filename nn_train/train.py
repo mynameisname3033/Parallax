@@ -12,6 +12,52 @@ from torch.utils.data import DataLoader
 QA = 255
 QB = 64
 
+# Feature layout (must match parameters.h / nnue.h).
+KING_BUCKETS = 32
+PIECE_PLANES = 11
+CASTLING_INPUTS = 4
+OUTPUT_BUCKETS = 1
+
+# Network file header: 16 little-endian uint32 in front of the weights. The engine's
+# init_parameters() refuses a file whose header or size doesn't match its build exactly.
+# Layout is documented in parameters.h; keep the two in step.
+NET_MAGIC = 0x4E584C50  # "PLXN"
+NET_FORMAT_VERSION = 1
+NET_HEADER_WORDS = 16
+
+def net_header(embeddings, embedding_dim, h1, h2, output, payload_bytes):
+    words = [
+        NET_MAGIC, NET_FORMAT_VERSION,
+        KING_BUCKETS, PIECE_PLANES, CASTLING_INPUTS,
+        embeddings, embedding_dim, h1, h2, output, OUTPUT_BUCKETS,
+        QA, QB, payload_bytes, 0, 0,
+    ]
+    assert len(words) == NET_HEADER_WORDS
+    assert embeddings == KING_BUCKETS * PIECE_PLANES * 64 + CASTLING_INPUTS
+    return np.array(words, dtype="<u4").tobytes()
+
+def payload_size(embeddings, embedding_dim, h1, h2, output):
+    return (2 * embeddings * embedding_dim  # int16 embeddings
+            + h1 * embedding_dim * 2        # int8 fc1 weights
+            + 4 * h1                        # int32 fc1 bias
+            + 4 * (h2 * h1 + h2 + output * h2 + output))  # float32 fc2, fc3
+
+def add_header(in_path, out_path, embedding_dim=384, h1=32, h2=32, output=1):
+    # Put a header in front of an old headerless *_q.bin. The size must match the
+    # stated shape exactly, so a file of another width is refused, not mislabelled.
+    with open(in_path, "rb") as f:
+        payload = f.read()
+    embeddings = KING_BUCKETS * PIECE_PLANES * 64 + CASTLING_INPUTS
+    expected = payload_size(embeddings, embedding_dim, h1, h2, output)
+    if len(payload) != expected:
+        raise ValueError(f"{in_path}: {len(payload)} bytes, expected {expected} for "
+                         f"embedding_dim={embedding_dim}, h1={h1}, h2={h2}, output={output}")
+    if int.from_bytes(payload[:4], "little") == NET_MAGIC:
+        raise ValueError(f"{in_path} already has a header")
+    with open(out_path, "wb") as f:
+        f.write(net_header(embeddings, embedding_dim, h1, h2, output, len(payload)))
+        f.write(payload)
+
 def board_to_indices(board: chess.Board, perspective: chess.Color):
     def orient(sq):
         sq = sq if perspective == chess.WHITE else sq ^ 56
@@ -364,7 +410,16 @@ def convert():
     fc1_q = np.clip(fc1_q, -127, 127).astype("<i1")
     fc1_qb = np.round(fc1_b * (QA * QA) * QB).astype("<i4")
 
+    # Header sizes come from the trained tensors, so a net of a width the engine
+    # wasn't built for is refused at load time instead of being read as garbage.
+    embeddings, embedding_dim = emb.shape
+    h1, h2 = fc1_w.shape[0], fc2_w.shape[0]
+    output = data["fc3.weight"].shape[0]
+    assert fc1_w.shape[1] == 2 * embedding_dim and fc2_w.shape[1] == h1
+    payload = payload_size(embeddings, embedding_dim, h1, h2, output)
+
     with open("nnue_params9_q.bin", "wb") as f:
+        f.write(net_header(embeddings, embedding_dim, h1, h2, output, payload))
         f.write(emb_q.tobytes())
         f.write(fc1_q.tobytes())
         f.write(fc1_qb.tobytes())
@@ -372,6 +427,7 @@ def convert():
         f.write(fc2_b.astype("<f4").tobytes())
         f.write(data["fc3.weight"].astype("<f4").tobytes())
         f.write(data["fc3.bias"].astype("<f4").tobytes())
+        assert f.tell() == NET_HEADER_WORDS * 4 + payload
 
 if __name__ == "__main__":
     # compress()

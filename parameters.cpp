@@ -36,7 +36,71 @@ void init_parameters()
 		exit(1);
 	}
 	const size_t size = SizeofResource(nullptr, res);
-	size_t offset = 0;
+
+	// Check the header against the sizes this build was compiled with; refuse anything
+	// that doesn't match exactly, so a net of another shape can't load as garbage.
+	constexpr size_t header_bytes = sizeof(uint32_t) * NET_HEADER_WORDS;
+	constexpr size_t payload_bytes =
+		sizeof(int16_t) * EMBEDDINGS * EMBEDDING_DIM +
+		sizeof(int8_t) * H1 * INPUT +
+		sizeof(int32_t) * H1 +
+		sizeof(float) * (H2 * H1 + H2 + OUTPUT * H2 + OUTPUT);
+
+	if (size < header_bytes)
+	{
+		std::cerr << "Embedded NNUE file is too short for a header (" << size << " bytes)." << std::endl;
+		exit(1);
+	}
+
+	uint32_t header[NET_HEADER_WORDS];
+	memcpy(header, data, header_bytes);
+
+	if (header[0] != NET_MAGIC)
+	{
+		std::cerr << "Embedded NNUE file has no PLXN header (old headerless file? run add_header() in train.py)." << std::endl;
+		exit(1);
+	}
+
+	struct field { const char* name; uint32_t expected; };
+	const field fields[NET_HEADER_WORDS] = {
+		{ "magic", NET_MAGIC },
+		{ "format version", NET_FORMAT_VERSION },
+		{ "king buckets", KING_BUCKETS },
+		{ "piece planes", PIECE_PLANES },
+		{ "castling inputs", CASTLING_INPUTS },
+		{ "embeddings", EMBEDDINGS },
+		{ "embedding dim", EMBEDDING_DIM },
+		{ "H1", H1 },
+		{ "H2", H2 },
+		{ "output", OUTPUT },
+		{ "output buckets", OUTPUT_BUCKETS },
+		{ "QA", QA },
+		{ "QB", QB },
+		{ "payload bytes", static_cast<uint32_t>(payload_bytes) },
+		{ "reserved", 0 },
+		{ "reserved", 0 },
+	};
+
+	bool ok = true;
+	for (int i = 0; i < NET_HEADER_WORDS; i++)
+	{
+		if (header[i] != fields[i].expected)
+		{
+			std::cerr << "Embedded NNUE " << fields[i].name << " is " << header[i]
+				<< ", this build expects " << fields[i].expected << "." << std::endl;
+			ok = false;
+		}
+	}
+	if (ok && size != header_bytes + payload_bytes)
+	{
+		std::cerr << "Embedded NNUE file is " << size << " bytes, expected exactly "
+			<< header_bytes + payload_bytes << "." << std::endl;
+		ok = false;
+	}
+	if (!ok)
+		exit(1);
+
+	size_t offset = header_bytes;
 
 	embeddings = (int16_t*)_mm_malloc(sizeof(int16_t) * EMBEDDINGS * EMBEDDING_DIM, 32);
 	fc1_w = (int8_t*)_mm_malloc(sizeof(int8_t) * H1 * INPUT, 32);
@@ -49,11 +113,6 @@ void init_parameters()
 	auto read = [&](void* dst, size_t elem, size_t count)
 	{
 		size_t bytes = elem * count;
-		if (offset + bytes > size)
-		{
-			std::cerr << "Embedded parameters corrupted" << std::endl;
-			exit(1);
-		}
 		memcpy(dst, data + offset, bytes);
 		offset += bytes;
 	};
