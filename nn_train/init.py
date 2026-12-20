@@ -27,6 +27,12 @@ EVAL_NODES_DEEP = 15_000
 STABILITY_MARGIN_CP = 100
 STABILITY_MARGIN_FRAC = 0.1
 
+# Deduplicate across games only up to this ply: that is where almost all duplicates
+# are, and a set over every labelled position grows to 10+ GB at 100M+ labels. Later
+# cross-game duplicates are labelled again and removed offline by compress() in
+# train.py. Within one game every repeated position is still skipped.
+DEDUP_MAX_PLY = 30
+
 BATCH_SIZE = 4096
 NUM_WORKERS = 14
 STOCKFISH_THREADS_PER_WORKER = 1
@@ -39,9 +45,16 @@ def dedup_key(fen):
     return int.from_bytes(hashlib.blake2b(key.encode("ascii"), digest_size=8).digest(), "little")
 
 
+def fen_ply(fen):
+    # Plies played since the start position, from the fullmove number and side to move.
+    fields = fen.split(" ")
+    return 2 * (int(fields[5]) - 1) + (fields[1] == "b")
+
+
 def start_engine():
     engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH_PATH)
-    engine.configure({"Threads": STOCKFISH_THREADS_PER_WORKER, "Hash": 128})
+    # A 16.5k-node search barely fills 16 MB; more just spreads it over cold memory.
+    engine.configure({"Threads": STOCKFISH_THREADS_PER_WORKER, "Hash": 16})
     return engine
 
 
@@ -137,12 +150,21 @@ def writer_process(output_queue):
 
 
 def load_seen():
+    # Only the positions the live run would have kept in the set (ply <= DEDUP_MAX_PLY).
+    # Games read again after the checkpoint may get some later positions relabelled;
+    # compress() drops those duplicates.
     seen = set()
     try:
         with open(OUT_PATH, "r", encoding="utf-8") as labels:
             for line in labels:
                 fen = line.split("\t", 1)[0].strip()
-                if fen:
+                if not fen:
+                    continue
+                try:
+                    ply = fen_ply(fen)
+                except (IndexError, ValueError):
+                    ply = 0  # malformed or clockless FEN: keep it in the set
+                if ply <= DEDUP_MAX_PLY:
                     seen.add(dedup_key(fen))
     except FileNotFoundError:
         pass
@@ -155,7 +177,7 @@ def main():
     output_queue = mp.Queue(maxsize=50_000)
 
     seen = load_seen()
-    print(f"[Main] Loaded {len(seen)} already-labelled positions for deduplication.")
+    print(f"[Main] Loaded {len(seen)} already-labelled positions (ply <= {DEDUP_MAX_PLY}) for deduplication.")
 
     workers = []
     for _ in range(NUM_WORKERS):
@@ -193,8 +215,9 @@ def main():
 
             games_done += 1
             board = game.board()
+            seen_in_game = set()
 
-            for move in game.mainline_moves():
+            for ply, move in enumerate(game.mainline_moves(), start=1):
                 board.push(move)
 
                 if random.random() > MOVE_SAMPLE_PROB:
@@ -215,11 +238,15 @@ def main():
 
                 # Deduplicate before evaluation so Stockfish never spends time on a
                 # position that would be thrown away (common in the opening).
+                # Across games only in the opening (bounded memory); within this game always.
                 key = dedup_key(fen)
-                if key in seen:
+                if key in seen or key in seen_in_game:
                     duplicates_skipped += 1
                     continue
-                seen.add(key)
+                if ply <= DEDUP_MAX_PLY:
+                    seen.add(key)
+                else:
+                    seen_in_game.add(key)
 
                 batch.append(fen)
                 fens_sent += 1

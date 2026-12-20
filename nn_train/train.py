@@ -331,8 +331,14 @@ def train():
     np.savez_compressed("nnue_params9.npz", **params)
 
 def compress():
+    # init.py only deduplicates across games in the opening; later repeats of a
+    # position are labelled again and removed here, keeping the first occurrence.
+    from array import array
+    from init import dedup_key
+
     fens_list = []
     labels_list = []
+    keys = array("Q")
 
     with open("labels.txt") as f:
         for line in f:
@@ -351,16 +357,20 @@ def compress():
                 continue
             fens_list.append(fen)
             labels_list.append(cp)
+            keys.append(dedup_key(fen))
 
-    print("Loaded data, now compressing...")
+    _, first = np.unique(np.frombuffer(keys, dtype=np.uint64), return_index=True)
+    del keys
+    first.sort()
+    print(f"Loaded data: {len(fens_list)} positions, {len(fens_list) - len(first)} duplicates removed. Now compressing...")
 
-    fens_fixed = np.full((len(fens_list), 90), ord(' '), dtype=np.uint8)
-    for i, fen in enumerate(fens_list):
-        b = fen.encode("ascii")
-        fens_fixed[i, :len(b)] = np.frombuffer(b, dtype=np.uint8)
+    fens_fixed = np.full((len(first), 90), ord(' '), dtype=np.uint8)
+    for row, i in enumerate(first):
+        b = fens_list[i].encode("ascii")
+        fens_fixed[row, :len(b)] = np.frombuffer(b, dtype=np.uint8)
 
     np.save("fens.npy", fens_fixed)
-    np.save("labels.npy", np.array(labels_list, dtype=np.float32))
+    np.save("labels.npy", np.array(labels_list, dtype=np.float32)[first])
 
 def convert():
     # Quantized export. Layout must match parameters.cpp:
