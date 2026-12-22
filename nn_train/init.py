@@ -3,6 +3,7 @@ import chess.pgn
 import hashlib
 import random
 import multiprocessing as mp
+import os
 import subprocess
 import time
 
@@ -195,22 +196,18 @@ def eval_loop(input_queue, output_queue):
             engine.quit()
         except Exception:
             pass
-        output_queue.put(None)
 
 
 def writer_process(output_queue):
     # Deduplication happens in main(), before positions reach Stockfish.
-    finished_workers = 0
+    # main() sends the one None after every worker has exited, so nothing can follow it.
     positions_written = 0
 
     with open(OUT_PATH, "a", encoding="utf-8") as out:
         while True:
             item = output_queue.get()
             if item is None:
-                finished_workers += 1
-                if finished_workers == NUM_WORKERS:
-                    break
-                continue
+                break
 
             fen, cp_eval = item
             out.write(f"{fen}\t{cp_eval}\n")
@@ -239,6 +236,48 @@ def load_seen():
     except FileNotFoundError:
         pass
     return seen
+
+
+def save_checkpoint(pos, games_done):
+    # Write a temp file and rename it over the old one, so a crash or power cut leaves
+    # either the old checkpoint or the new one, never a half-written file.
+    tmp_path = CHECKPOINT_PATH + ".tmp"
+    with open(tmp_path, "w") as f:
+        f.write(f"{pos}\n{games_done}\n")
+        f.flush()
+        os.fsync(f.fileno())
+    for _ in range(20):
+        try:
+            os.replace(tmp_path, CHECKPOINT_PATH)
+            return
+        except PermissionError:
+            # Windows refuses the rename while another program has the file open.
+            time.sleep(0.05)
+    print(f"[Main] Could not replace {CHECKPOINT_PATH} (open in another program?); keeping the old one.")
+
+
+def check_processes(workers, writer, input_queue, output_queue):
+    # Without this, main() would wait forever on queues that nobody empties.
+    if not writer.is_alive():
+        reason = "The writer died"
+    elif all(p.exitcode not in (None, 0) for p in workers):
+        reason = "All workers died"
+    else:
+        return
+
+    # With the writer gone, workers would block on a full output queue.
+    if not writer.is_alive():
+        for p in workers:
+            p.terminate()
+    for p in workers:
+        p.join()
+    if writer.is_alive():
+        output_queue.put(None)
+        writer.join()
+    # Don't wait at exit for queued items that nobody will read.
+    input_queue.cancel_join_thread()
+    output_queue.cancel_join_thread()
+    raise SystemExit(f"[Main] {reason}; stopping. Rerun to resume from the last checkpoint.")
 
 
 def main():
@@ -322,29 +361,43 @@ def main():
                 fens_sent += 1
 
                 if len(batch) >= BATCH_SIZE:
+                    check_processes(workers, writer, input_queue, output_queue)
                     while input_queue.qsize() > 20_000 / BATCH_SIZE:
                         time.sleep(0.05)
+                        check_processes(workers, writer, input_queue, output_queue)
 
                     input_queue.put(batch)
                     batch = []
 
             if games_done % 5000 == 0:
-                pos = pgn.tell()
-                with open(CHECKPOINT_PATH, "w") as f:
-                    f.write(f"{pos}\n{games_done}\n")
+                check_processes(workers, writer, input_queue, output_queue)
+                save_checkpoint(pgn.tell(), games_done)
                 end = time.time()
                 print(f"[Main] Games processed: {games_done}, FENs queued: {fens_sent}, Duplicates skipped: {duplicates_skipped}, Input queue size: {input_queue.qsize()}, Time: {end - start:.2f}s")
 
         if batch:
             input_queue.put(batch)
+        end_offset = pgn.tell()
 
     print("[Main] Finished parsing PGN. Sending shutdown signals...")
     for _ in range(NUM_WORKERS):
         input_queue.put(None)
 
-    for p in workers:
-        p.join()
+    # A worker that exits cleanly took a None, which is queued behind every batch, so the
+    # queue was drained. If none did, every worker died and batches were left behind.
+    while not any(p.exitcode == 0 for p in workers):
+        check_processes(workers, writer, input_queue, output_queue)
+        time.sleep(0.05)
+    while any(p.is_alive() for p in workers):
+        if not writer.is_alive():
+            check_processes(workers, writer, input_queue, output_queue)
+        time.sleep(0.05)
+    output_queue.put(None)
     writer.join()
+    if writer.exitcode != 0:
+        raise SystemExit("[Main] The writer failed; not saving the final checkpoint.")
+    # Only now is every label on disk. A rerun starts at the end of the PGN and does nothing.
+    save_checkpoint(end_offset, games_done)
     print(f"Done! All jobs complete. Games processed: {games_done}")
 
 
