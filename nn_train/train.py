@@ -346,7 +346,7 @@ def compress():
             if not line:
                 continue
             try:
-                # Old files have 2 columns (fen, cp); init_cloud.py writes more after cp.
+                # Only the first two columns (fen, cp) are needed; some label files have more after cp.
                 fen, cp_str = line.split("\t")[:2]
                 board = chess.Board(fen)
                 cp = int(cp_str)
