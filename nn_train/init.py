@@ -7,10 +7,10 @@ import os
 import subprocess
 import time
 
-PGN_PATH = "dataset.pgn"
+PGN_PATH = r"C:/Users/akhil/Downloads/lichess_5m_2016-11/lichess_5m.pgn"
 OUT_PATH = "labels.txt"
 CHECKPOINT_PATH = "pgn_checkpoint.txt"
-STOCKFISH_PATH = r"C:/Users/akhil/Downloads/stockfish-windows-x86-64-avx2/stockfish/stockfish-windows-x86-64-avx2.exe"
+STOCKFISH_PATH = r"C:/Users/akhil/Downloads/stockfish-windows-x86-64-universal/stockfish/stockfish-windows-x86-64-universal.exe"
 
 MAX_GAMES = 1_000_000_000
 MOVE_SAMPLE_PROB = 0.12
