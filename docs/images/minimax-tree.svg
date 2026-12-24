@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 770 614" width="770" height="614" font-family="Arial, Helvetica, sans-serif" text-anchor="middle">
+<title>Minimax game tree for a tic-tac-toe position</title>
+<rect width="770" height="614" fill="#fff"/>
+<line x1="435.5" y1="130" x2="229.0" y2="179" stroke="#222" stroke-width="3"/>
+<line x1="435.5" y1="130" x2="406.0" y2="179" stroke="#aaa" stroke-width="1.5"/>
+<line x1="435.5" y1="130" x2="642.0" y2="179" stroke="#aaa" stroke-width="1.5"/>
+<rect x="396.5" y="24" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="409.5" y="43.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="422.5" y="24" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="435.5" y="43.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="448.5" y="24" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="396.5" y="50" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="409.5" y="69.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="422.5" y="50" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="435.5" y="69.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="448.5" y="50" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="396.5" y="76" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="422.5" y="76" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="435.5" y="95.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="448.5" y="76" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="461.5" y="95.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<text x="435.5" y="123" font-size="17" font-weight="bold" fill="#222">+10</text>
+<rect x="190.0" y="182" width="26" height="26" fill="#ffe28a" stroke="#666"/>
+<text x="203.0" y="201.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="216.0" y="182" width="26" height="26" fill="#ffe28a" stroke="#666"/>
+<text x="229.0" y="201.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="242.0" y="182" width="26" height="26" fill="#ffe28a" stroke="#666"/>
+<text x="255.0" y="201.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="190.0" y="208" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="203.0" y="227.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="216.0" y="208" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="229.0" y="227.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="242.0" y="208" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="190.0" y="234" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="216.0" y="234" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="229.0" y="253.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="242.0" y="234" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="255.0" y="253.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<text x="229.0" y="281" font-size="17" font-weight="bold" fill="#222">+10</text>
+<line x1="406.0" y1="288" x2="347.0" y2="337" stroke="#aaa" stroke-width="1.5"/>
+<line x1="406.0" y1="288" x2="465.0" y2="337" stroke="#222" stroke-width="3"/>
+<rect x="367.0" y="182" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="380.0" y="201.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="393.0" y="182" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="406.0" y="201.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="419.0" y="182" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="367.0" y="208" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="380.0" y="227.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="393.0" y="208" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="406.0" y="227.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="419.0" y="208" width="26" height="26" fill="#dfeaf7" stroke="#666"/>
+<text x="432.0" y="227.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="367.0" y="234" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="393.0" y="234" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="406.0" y="253.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="419.0" y="234" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="432.0" y="253.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<text x="406.0" y="281" font-size="17" font-weight="bold" fill="#222">−10</text>
+<line x1="347.0" y1="446" x2="347.0" y2="495" stroke="#222" stroke-width="3"/>
+<rect x="308.0" y="340" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="321.0" y="359.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="334.0" y="340" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="347.0" y="359.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="360.0" y="340" width="26" height="26" fill="#dfeaf7" stroke="#666"/>
+<text x="373.0" y="359.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="308.0" y="366" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="321.0" y="385.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="334.0" y="366" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="347.0" y="385.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="360.0" y="366" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="373.0" y="385.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="308.0" y="392" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="334.0" y="392" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="347.0" y="411.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="360.0" y="392" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="373.0" y="411.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<text x="347.0" y="439" font-size="17" font-weight="bold" fill="#222">0</text>
+<rect x="308.0" y="498" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="321.0" y="517.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="334.0" y="498" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="347.0" y="517.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="360.0" y="498" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="373.0" y="517.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="308.0" y="524" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="321.0" y="543.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="334.0" y="524" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="347.0" y="543.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="360.0" y="524" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="373.0" y="543.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="308.0" y="550" width="26" height="26" fill="#dfeaf7" stroke="#666"/>
+<text x="321.0" y="569.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="334.0" y="550" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="347.0" y="569.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="360.0" y="550" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="373.0" y="569.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<text x="347.0" y="597" font-size="17" font-weight="bold" fill="#222">0</text>
+<rect x="426.0" y="340" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="439.0" y="359.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="452.0" y="340" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="465.0" y="359.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="478.0" y="340" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="426.0" y="366" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="439.0" y="385.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="452.0" y="366" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="465.0" y="385.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="478.0" y="366" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="491.0" y="385.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="426.0" y="392" width="26" height="26" fill="#ffe28a" stroke="#666"/>
+<text x="439.0" y="411.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="452.0" y="392" width="26" height="26" fill="#ffe28a" stroke="#666"/>
+<text x="465.0" y="411.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="478.0" y="392" width="26" height="26" fill="#ffe28a" stroke="#666"/>
+<text x="491.0" y="411.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<text x="465.0" y="439" font-size="17" font-weight="bold" fill="#222">−10</text>
+<line x1="642.0" y1="288" x2="583.0" y2="337" stroke="#222" stroke-width="3"/>
+<line x1="642.0" y1="288" x2="701.0" y2="337" stroke="#aaa" stroke-width="1.5"/>
+<rect x="603.0" y="182" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="616.0" y="201.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="629.0" y="182" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="642.0" y="201.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="655.0" y="182" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="603.0" y="208" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="616.0" y="227.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="629.0" y="208" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="642.0" y="227.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="655.0" y="208" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="603.0" y="234" width="26" height="26" fill="#dfeaf7" stroke="#666"/>
+<text x="616.0" y="253.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="629.0" y="234" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="642.0" y="253.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="655.0" y="234" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="668.0" y="253.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<text x="642.0" y="281" font-size="17" font-weight="bold" fill="#222">0</text>
+<line x1="583.0" y1="446" x2="583.0" y2="495" stroke="#222" stroke-width="3"/>
+<rect x="544.0" y="340" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="557.0" y="359.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="570.0" y="340" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="583.0" y="359.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="596.0" y="340" width="26" height="26" fill="#dfeaf7" stroke="#666"/>
+<text x="609.0" y="359.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="544.0" y="366" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="557.0" y="385.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="570.0" y="366" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="583.0" y="385.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="596.0" y="366" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="544.0" y="392" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="557.0" y="411.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="570.0" y="392" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="583.0" y="411.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="596.0" y="392" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="609.0" y="411.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<text x="583.0" y="439" font-size="17" font-weight="bold" fill="#222">0</text>
+<rect x="544.0" y="498" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="557.0" y="517.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="570.0" y="498" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="583.0" y="517.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="596.0" y="498" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="609.0" y="517.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="544.0" y="524" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="557.0" y="543.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="570.0" y="524" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="583.0" y="543.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="596.0" y="524" width="26" height="26" fill="#dfeaf7" stroke="#666"/>
+<text x="609.0" y="543.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="544.0" y="550" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="557.0" y="569.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="570.0" y="550" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="583.0" y="569.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="596.0" y="550" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="609.0" y="569.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<text x="583.0" y="597" font-size="17" font-weight="bold" fill="#222">0</text>
+<line x1="701.0" y1="446" x2="701.0" y2="495" stroke="#222" stroke-width="3"/>
+<rect x="662.0" y="340" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="675.0" y="359.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="688.0" y="340" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="701.0" y="359.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="714.0" y="340" width="26" height="26" fill="#fff" stroke="#666"/>
+<rect x="662.0" y="366" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="675.0" y="385.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="688.0" y="366" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="701.0" y="385.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="714.0" y="366" width="26" height="26" fill="#dfeaf7" stroke="#666"/>
+<text x="727.0" y="385.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="662.0" y="392" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="675.0" y="411.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="688.0" y="392" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="701.0" y="411.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="714.0" y="392" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="727.0" y="411.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<text x="701.0" y="439" font-size="17" font-weight="bold" fill="#222">+10</text>
+<rect x="662.0" y="498" width="26" height="26" fill="#ffe28a" stroke="#666"/>
+<text x="675.0" y="517.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="688.0" y="498" width="26" height="26" fill="#ffe28a" stroke="#666"/>
+<text x="701.0" y="517.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="714.0" y="498" width="26" height="26" fill="#ffe28a" stroke="#666"/>
+<text x="727.0" y="517.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="662.0" y="524" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="675.0" y="543.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="688.0" y="524" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="701.0" y="543.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="714.0" y="524" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="727.0" y="543.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="662.0" y="550" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="675.0" y="569.0" font-size="18" font-weight="bold" fill="#1f5fa8">X</text>
+<rect x="688.0" y="550" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="701.0" y="569.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<rect x="714.0" y="550" width="26" height="26" fill="#fff" stroke="#666"/>
+<text x="727.0" y="569.0" font-size="18" font-weight="bold" fill="#b8391f">O</text>
+<text x="701.0" y="597" font-size="17" font-weight="bold" fill="#222">+10</text>
+<text x="14" y="60.0" font-size="16" font-weight="bold" fill="#222" text-anchor="start">X to move</text><text x="14" y="80.0" font-size="14" fill="#444" text-anchor="start">picks highest score</text>
+<text x="14" y="218.0" font-size="16" font-weight="bold" fill="#222" text-anchor="start">O to move</text><text x="14" y="238.0" font-size="14" fill="#444" text-anchor="start">picks lowest score</text>
+<text x="14" y="376.0" font-size="16" font-weight="bold" fill="#222" text-anchor="start">X to move</text><text x="14" y="396.0" font-size="14" fill="#444" text-anchor="start">picks highest score</text>
+</svg>

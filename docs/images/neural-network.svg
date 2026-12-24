@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 375" width="720" height="375" font-family="Arial, Helvetica, sans-serif" text-anchor="middle">
+<title>A 2×4×4×1 neural network</title>
+<rect width="720" height="375" fill="#fff"/>
+<line x1="90" y1="136.0" x2="270" y2="58.0" stroke="#888" stroke-width="1.5"/>
+<line x1="90" y1="136.0" x2="270" y2="136.0" stroke="#888" stroke-width="1.5"/>
+<line x1="90" y1="136.0" x2="270" y2="214.0" stroke="#888" stroke-width="1.5"/>
+<line x1="90" y1="136.0" x2="270" y2="292.0" stroke="#888" stroke-width="1.5"/>
+<line x1="90" y1="214.0" x2="270" y2="58.0" stroke="#888" stroke-width="1.5"/>
+<line x1="90" y1="214.0" x2="270" y2="136.0" stroke="#888" stroke-width="1.5"/>
+<line x1="90" y1="214.0" x2="270" y2="214.0" stroke="#888" stroke-width="1.5"/>
+<line x1="90" y1="214.0" x2="270" y2="292.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="58.0" x2="450" y2="58.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="58.0" x2="450" y2="136.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="58.0" x2="450" y2="214.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="58.0" x2="450" y2="292.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="136.0" x2="450" y2="58.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="136.0" x2="450" y2="136.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="136.0" x2="450" y2="214.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="136.0" x2="450" y2="292.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="214.0" x2="450" y2="58.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="214.0" x2="450" y2="136.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="214.0" x2="450" y2="214.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="214.0" x2="450" y2="292.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="292.0" x2="450" y2="58.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="292.0" x2="450" y2="136.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="292.0" x2="450" y2="214.0" stroke="#888" stroke-width="1.5"/>
+<line x1="270" y1="292.0" x2="450" y2="292.0" stroke="#888" stroke-width="1.5"/>
+<line x1="450" y1="58.0" x2="630" y2="175.0" stroke="#888" stroke-width="1.5"/>
+<line x1="450" y1="136.0" x2="630" y2="175.0" stroke="#888" stroke-width="1.5"/>
+<line x1="450" y1="214.0" x2="630" y2="175.0" stroke="#888" stroke-width="1.5"/>
+<line x1="450" y1="292.0" x2="630" y2="175.0" stroke="#888" stroke-width="1.5"/>
+<circle cx="90" cy="136.0" r="23" fill="#dfeaf7" stroke="#333" stroke-width="2"/>
+<circle cx="90" cy="214.0" r="23" fill="#dfeaf7" stroke="#333" stroke-width="2"/>
+<text x="90" y="352" font-size="16" fill="#222">Input layer</text>
+<circle cx="270" cy="58.0" r="23" fill="#e6e6e6" stroke="#333" stroke-width="2"/>
+<circle cx="270" cy="136.0" r="23" fill="#e6e6e6" stroke="#333" stroke-width="2"/>
+<circle cx="270" cy="214.0" r="23" fill="#e6e6e6" stroke="#333" stroke-width="2"/>
+<circle cx="270" cy="292.0" r="23" fill="#e6e6e6" stroke="#333" stroke-width="2"/>
+<text x="270" y="352" font-size="16" fill="#222">Hidden layer 1</text>
+<circle cx="450" cy="58.0" r="23" fill="#e6e6e6" stroke="#333" stroke-width="2"/>
+<circle cx="450" cy="136.0" r="23" fill="#e6e6e6" stroke="#333" stroke-width="2"/>
+<circle cx="450" cy="214.0" r="23" fill="#e6e6e6" stroke="#333" stroke-width="2"/>
+<circle cx="450" cy="292.0" r="23" fill="#e6e6e6" stroke="#333" stroke-width="2"/>
+<text x="450" y="352" font-size="16" fill="#222">Hidden layer 2</text>
+<circle cx="630" cy="175.0" r="23" fill="#ffe28a" stroke="#333" stroke-width="2"/>
+<text x="630" y="352" font-size="16" fill="#222">Output layer</text>
+</svg>
