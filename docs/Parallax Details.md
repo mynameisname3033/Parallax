@@ -1,3 +1,5 @@
+This document describes an earlier public implementation of Parallax. The NNUE evaluation system is currently undergoing substantial development, and this document will be revised to reflect the new architecture once the implementation has stabilized.
+
 # Parallax Details
 
 # 1\. Introduction
@@ -116,7 +118,7 @@ This time, no further recursion is even needed — it's already a terminal node,
 
 Here's a diagram of a different position to help visualize what's happening:
 
-![][image1]  
+![Minimax game tree for a tic-tac-toe position](images/minimax-tree.svg)  
 To avoid confusion, note that this diagram depicts minimax, not negamax. It models two players explicitly — one maximizing a shared global score, the other minimizing it — which is why non-tie terminal nodes are hardcoded to \-10 for O and \+10 for X.
 
 Negamax works differently: it negates the score at each recursive call — hence the name — which is valid because a position's score from one player's perspective is simply the negation of that same position's score from the opponent's perspective. This symmetry keeps the implementation considerably cleaner and eliminates a lot of edge-case handling.
@@ -269,7 +271,7 @@ A neural network is, at its core, a foundational building block of modern AI —
 
 Here's the general structure of a neural network:
 
-![][image2]  
+![A 2×4×4×1 neural network with two hidden layers](images/neural-network.svg)  
 This diagram shows what I'll refer to as a 2×4×4×1 network. The input layer has 2 neurons, the two hidden layers each have 4, and the output layer has 1\. Each circle represents a neuron, each connecting line represents a weight, and — not pictured here — every neuron also carries a bias term. I'll use this terminology throughout.
 
 Say this network is trying to estimate a house's price based on its age and square footage. Those two values feed into the two input neurons. We then propagate them forward: each input gets multiplied by every weight it connects to, producing eight products total — two feeding into each of the four neurons in the first hidden layer. For each neuron, we sum its incoming products and add its bias.
