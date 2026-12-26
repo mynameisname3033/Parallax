@@ -27,6 +27,10 @@ inline constexpr uint32_t NET_FORMAT_VERSION = 1;
 inline constexpr int NET_HEADER_WORDS = 16;
 
 extern alignas(32) int16_t* __restrict embeddings;
+// First layer, rearranged at load time for NNUE::forward():
+//   fc1_w is [INPUT / 2][H1][2], so one pair of inputs meets all H1 outputs in 64 bytes.
+//   fc1_b also holds 32768 * (sum of that output's weights), because forward() feeds the
+//   layer (squared input - 32768) to make it fit in int16.
 extern alignas(32) int8_t* __restrict fc1_w;
 extern alignas(32) int32_t* __restrict fc1_b;
 extern alignas(32) float* __restrict fc2_w;

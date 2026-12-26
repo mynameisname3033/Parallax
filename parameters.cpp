@@ -8,7 +8,9 @@
 #include <cstring>
 #include <cstdlib>
 #include <cstdint>
+#include <algorithm>
 #include <string>
+#include <vector>
 #include <iostream>
 #ifdef _MSC_VER
 	#include <malloc.h>
@@ -103,7 +105,7 @@ void init_parameters()
 	size_t offset = header_bytes;
 
 	embeddings = (int16_t*)_mm_malloc(sizeof(int16_t) * EMBEDDINGS * EMBEDDING_DIM, 32);
-	fc1_w = (int8_t*)_mm_malloc(sizeof(int8_t) * H1 * INPUT, 32);
+	fc1_w = (int8_t*)_mm_malloc(sizeof(int8_t) * H1 * INPUT, 64); // one input pair = one cache line
 	fc1_b = (int32_t*)_mm_malloc(sizeof(int32_t) * H1, 32);
 	fc2_w = (float*)_mm_malloc(sizeof(float) * H2 * H1, 32);
 	fc2_b = (float*)_mm_malloc(sizeof(float) * H2, 32);
@@ -118,8 +120,36 @@ void init_parameters()
 	};
 
 	read(embeddings, sizeof(int16_t), EMBEDDINGS * EMBEDDING_DIM);
-	read(fc1_w, sizeof(int8_t), H1 * INPUT);
-	read(fc1_b, sizeof(int32_t), H1);
+
+	// The file stores the first layer row by row; see parameters.h for the layout used here.
+	std::vector<int8_t> file_w(H1 * INPUT);
+	std::vector<int32_t> file_b(H1);
+	read(file_w.data(), sizeof(int8_t), H1 * INPUT);
+	read(file_b.data(), sizeof(int32_t), H1);
+
+	for (int o = 0; o < H1; ++o)
+	{
+		int64_t weight_sum = 0, positive = 0, negative = 0;
+
+		for (int i = 0; i < INPUT; ++i)
+		{
+			int8_t w = file_w[o * INPUT + i];
+			fc1_w[(i / 2) * (H1 * 2) + o * 2 + (i & 1)] = w;
+
+			weight_sum += w;
+			(w > 0 ? positive : negative) += std::abs((int)w);
+		}
+
+		// forward() sums in 32 bits. Intermediate wraparound is harmless, but the true sum has to fit.
+		if (std::max(positive, negative) * QA * QA + std::abs((int64_t)file_b[o]) > INT32_MAX)
+		{
+			std::cerr << "Embedded NNUE first layer output " << o << " can overflow 32 bits." << std::endl;
+			exit(1);
+		}
+
+		fc1_b[o] = (int32_t)(uint32_t)(file_b[o] + 32768 * weight_sum);
+	}
+
 	read(fc2_w, sizeof(float), H2 * H1);
 	read(fc2_b, sizeof(float), H2);
 	read(fc3_w, sizeof(float), OUTPUT * H2);

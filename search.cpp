@@ -166,7 +166,7 @@ static int draw_or_mate_score(const board& chess_board, int ply)
 static __forceinline int get_static_eval(const board& chess_board, const NNUE& net)
 {
 	int color = chess_board.side_to_move;
-	int score = (int)net.forward(color);
+	int score = net.evaluate(chess_board);
 
 	int idx = chess_board.pawn_king_hash & (CORR_SIZE - 1);
 	score += correction_history[color][idx] / CORR_GRAIN;
@@ -338,7 +338,11 @@ static int quiescence(const board& chess_board, const NNUE& net, int alpha, int 
 	int alpha_orig = alpha;
 
 	bool root_in_check = is_square_attacked(chess_board, chess_board.king_square[color], color ^ 1);
-	int stand_pat = entry && entry->static_eval != -INF ? entry->static_eval : get_static_eval(chess_board, net);
+
+	// In check there is no standing pat, so don't pay for an evaluation; -INF means "not computed".
+	int stand_pat = entry ? entry->static_eval : -INF;
+	if (stand_pat == -INF && !root_in_check)
+		stand_pat = get_static_eval(chess_board, net);
 
 	if (!root_in_check)
 	{
@@ -449,8 +453,8 @@ static int quiescence(const board& chess_board, const NNUE& net, int alpha, int 
 
 		tt.prefetch(temp_board.hash);
 
-		NNUE temp_net = net;
-		temp_net.update(temp_board, chess_board, action);
+		NNUE temp_net;
+		temp_net.set_move(net, temp_board, chess_board, action);
 
 		int score = -quiescence(temp_board, temp_net, -beta, -alpha, relative_depth + 1, absolute_depth + 1, action, moving_piece, prev_action_1, prev_piece_1);
 
@@ -802,8 +806,8 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 
 		tt.prefetch(temp_board.hash);
 
-		NNUE temp_net = net;
-		temp_net.update(temp_board, chess_board, action);
+		NNUE temp_net;
+		temp_net.set_move(net, temp_board, chess_board, action);
 
 		int score;
 
@@ -1217,8 +1221,8 @@ uint16_t get_best_action(const board& chess_board, action_list& legal_actions, c
 
 				tt.prefetch(temp_board.hash);
 
-				NNUE temp_net = net;
-				temp_net.update(temp_board, chess_board, action);
+				NNUE temp_net;
+				temp_net.set_move(net, temp_board, chess_board, action);
 
 				int score;
 

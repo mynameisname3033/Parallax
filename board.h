@@ -28,11 +28,20 @@ struct board
 	uint64_t hash;
 	uint64_t pawn_king_hash;
 
-	// Ring buffer of the positions since the last irreversible move. repetition_idx counts
-	// every position pushed; only the newest REPETITION_SLOTS are kept, which is plenty
-	// since a repetition that old cannot change the search.
+	// Hashes of the positions leading to this one, for repetition detection. The ring is shared
+	// by all boards so that copying a board stays cheap: each board owns the entries up to its
+	// own history_idx, and a copy that makes moves only writes after them. That fits copy-make
+	// search (a line is finished before its sibling starts), but only one thread at a time may
+	// make moves, and a board must not be used again after a copy of it has made more than
+	// HISTORY_SLOTS - REPETITION_SLOTS moves.
+	static constexpr int HISTORY_SLOTS = 1024;
+	static inline uint64_t history[HISTORY_SLOTS];
+	unsigned history_idx;
+
+	// Positions since the last irreversible move, this one included. Only the newest
+	// REPETITION_SLOTS are looked at, which is plenty since a repetition that old cannot
+	// change the search.
 	static constexpr int REPETITION_SLOTS = 128;
-	uint64_t repetition_stack[REPETITION_SLOTS];
 	int repetition_idx;
 	int halfmove_clock;
 
@@ -424,7 +433,8 @@ struct board
 
 	__forceinline void push_repetition()
 	{
-		repetition_stack[repetition_idx++ & (REPETITION_SLOTS - 1)] = hash;
+		history[++history_idx & (HISTORY_SLOTS - 1)] = hash;
+		++repetition_idx;
 	}
 
 	__forceinline void make_null_action()
@@ -457,7 +467,8 @@ struct board
 
 		for (int i = start; i >= oldest; i -= 2)
 		{
-			if (repetition_stack[i & (REPETITION_SLOTS - 1)] == hash)
+			// This position is number repetition_idx - 1 and sits at history_idx.
+			if (history[(history_idx - (repetition_idx - 1 - i)) & (HISTORY_SLOTS - 1)] == hash)
 			{
 				if (i >= root_idx)
 					return true;
