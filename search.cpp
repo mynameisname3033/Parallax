@@ -183,15 +183,13 @@ static __forceinline int SEE(const board& chess_board, uint16_t action)
 	int to = to_sq(action);
 	int action_flags = flags(action);
 
-	int victim = PAWN;
-	if (action_flags != EN_PASSANT)
-	{
-		uint8_t sq_content = chess_board.squares[to];
-		if (sq_content == 0xFF)
-			victim = 0;
-		else
-			victim = full_piece_piece(sq_content);
-	}
+	// What the first capture wins: nothing if `to` is empty, unless it is en passant.
+	uint8_t captured = chess_board.squares[to];
+	int initial_victim_value = 0;
+	if (action_flags == EN_PASSANT)
+		initial_victim_value = PIECE_VALUES[PAWN];
+	else if (captured != 0xFF)
+		initial_victim_value = PIECE_VALUES[full_piece_piece(captured)];
 
 	int attacker = full_piece_piece(chess_board.squares[from]);
 
@@ -199,8 +197,6 @@ static __forceinline int SEE(const board& chess_board, uint16_t action)
 
 	int gain[32];
 	int depth = 0;
-
-	int initial_victim_value = (victim == 0) ? 0 : PIECE_VALUES[victim];
 
 	if (is_promo(action_flags))
 	{
