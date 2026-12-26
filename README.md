@@ -1,6 +1,6 @@
 # Parallax
 
-Parallax is an independently developed, UCI-compatible chess engine written in C++. It combines a bitboard-based board representation and alpha-beta search with a custom efficiently updatable neural network (NNUE) for evaluation. The current public release is a complete, playable engine; a substantial overhaul of its evaluation system is in development and is not part of that release yet.
+Parallax is an independently developed, UCI-compatible chess engine written in C++ by me, a US-based high schooler. It combines a bitboard-based board representation and alpha-beta search with a custom efficiently updatable neural network (NNUE) for evaluation. The current public release is a complete, playable engine; a substantial overhaul of its evaluation system is in development and is not part of that release yet.
 
 ## Links
 
