@@ -62,9 +62,9 @@ Not quite. Every bit in a bitboard is either a 1 or a 0, but we need to represen
 
 That said, I still keep a 64-length array of pieces alongside the bitboards — it turns out to be invaluable for quickly detecting captures and a handful of other lookups down the road. Since each entry only needs 4 of its 8 bits to encode a piece, the rest go to good use: I reserve 0xFF as a sentinel meaning “empty square,” which sits safely outside the range of any real piece encoding.
 
-If that all made sense, the rest of the board struct is easy. We also keep: an “occupied” table holding the combined bitboards for each color; a hash (more on that shortly); a repetition stack of previous position hashes, used to detect threefold repetition; a halfmove clock for the 50-move rule; each side's king square; an en passant square marking where a pawn could legally capture en passant (-1 if none apply); an 8-bit field of castling rights (one bit per right, with 4 bits left unused); and finally, the side to move.
+If that all made sense, the rest of the board struct is easy. We also keep: an “occupied” table holding the combined bitboards for each color; a hash (more on that shortly); an index into a history of previous position hashes, used to detect threefold repetition; a halfmove clock for the 50-move rule; each side's king square; an en passant square marking where a pawn could legally capture en passant (-1 if none apply); an 8-bit field of castling rights (one bit per right, with 4 bits left unused); and finally, the side to move.
 
-All told, my board struct comes out to 1232 bytes, the bulk of which is the repetition stack. If memory is tight, you can drop the repetition stack to save space and squeeze out a bit more performance — at the cost of no longer being able to detect threefold repetition.
+All told, my board struct comes out to 216 bytes. The position history itself isn't part of that: all boards share a single buffer of hashes, and each board only stores its place in it. Earlier versions kept the history inside every board, which brought the struct to 1232 bytes that had to be copied on every move. The catch with sharing is that only one thread at a time can make moves.
 
 To actually play a move, we unpack the from-square, to-square, and flags from the action, then update the board's internal members accordingly.
 
