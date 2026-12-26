@@ -12,6 +12,8 @@ nn_train/*
 !nn_train/nnue_params8_q.bin
 !nn_train/init.py
 !nn_train/train.py
+nn_train/sprt.py
+nn_train/sprt_out/
 
 # User-specific files
 *.rsuser
@@ -377,3 +379,4 @@ FodyWeavers.xsd
 /lichess_communicator.cpp
 /lichess_communicator.h
 /AGENTS.md
+/PLANS/

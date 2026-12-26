@@ -3,6 +3,7 @@
 #include <immintrin.h>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <ostream>
 #include <cmath>
@@ -17,7 +18,44 @@ static inline constexpr int CASTLING_BASE = EMBEDDINGS - 4;
 struct NNUE
 {
 	private:
-		alignas(32) int16_t accumulator[COLOR_NB][EMBEDDING_DIM];
+		struct piece_on_square
+		{
+			uint8_t color;
+			uint8_t piece;
+			uint8_t square;
+		};
+
+		// Lazily updated: after set_move() these are only filled in once evaluate() needs them,
+		// so positions that are never evaluated cost almost nothing.
+		alignas(32) mutable int16_t accumulator[COLOR_NB][EMBEDDING_DIM];
+		mutable bool accumulator_ready[COLOR_NB];
+
+		// Network output per side to move (a null move is searched on the same NNUE object).
+		mutable bool output_ready[COLOR_NB];
+		mutable int output[COLOR_NB];
+
+		// How this position differs from *parent. The parent lives in the caller's stack frame
+		// for as long as this object is used.
+		const NNUE* parent;
+		piece_on_square added[2];
+		piece_on_square removed[2];
+		uint8_t added_count;
+		uint8_t removed_count;
+		uint8_t lost_castling_rights;
+		uint8_t moved_king_color; // COLOR_NB if the move was not a king move
+
+		// The last accumulator built for each perspective and own-king square, with the pieces it
+		// was built from. A king move changes every index of its own perspective; starting from
+		// the entry for the new square only costs the pieces that differ. Used by the search
+		// thread only.
+		struct refresh_entry
+		{
+			alignas(32) int16_t accumulator[EMBEDDING_DIM];
+			uint64_t pieces[COLOR_NB][PIECE_NB];
+			uint8_t castling_rights;
+		};
+
+		static inline refresh_entry refresh_cache[COLOR_NB][64] = {};
 
 		static __forceinline float hsum_ps_avx(__m256 v)
 		{
@@ -99,19 +137,6 @@ struct NNUE
 			}
 		}
 
-		__forceinline void sub_embedding(int perspective, int index)
-		{
-			const int16_t* __restrict row = embeddings + index * EMBEDDING_DIM;
-			int16_t* __restrict acc = accumulator[perspective];
-
-			for (int i = 0; i < EMBEDDING_DIM; i += 16)
-			{
-				__m256i a = _mm256_load_si256((const __m256i*)(acc + i));
-				__m256i b = _mm256_load_si256((const __m256i*)(row + i));
-				_mm256_store_si256((__m256i*)(acc + i), _mm256_sub_epi16(a, b));
-			}
-		}
-
 		__forceinline void add_piece(const uint8_t(&king_square)[COLOR_NB], int color, int piece, int square)
 		{
 			for (int perspective = 0; perspective < COLOR_NB; ++perspective)
@@ -124,29 +149,191 @@ struct NNUE
 			}
 		}
 
-		__forceinline void remove_piece(const uint8_t(&king_square)[COLOR_NB], int color, int piece, int square)
-		{
-			for (int perspective = 0; perspective < COLOR_NB; ++perspective)
-			{
-				if (piece == KING && color == perspective)
-					continue;
-
-				int idx = get_embedding_index(king_square[perspective], perspective, color, piece, square);
-				sub_embedding(perspective, idx);
-			}
-		}
-
 		__forceinline void add_castling_right(int perspective, int rights_index, bool mirror)
 		{
 			add_embedding(perspective, get_castling_embedding_index(perspective, rights_index, mirror));
 		}
 
-		__forceinline void remove_castling_right(int perspective, int rights_index, bool mirror)
+		static __forceinline const int16_t* embedding_row(int index)
 		{
-			sub_embedding(perspective, get_castling_embedding_index(perspective, rights_index, mirror));
+			return embeddings + (size_t)index * EMBEDDING_DIM;
+		}
+
+		// dst = src + every row in `add` - every row in `sub`, in one pass. dst may equal src.
+		static __forceinline void apply_rows(int16_t* dst, const int16_t* src, const int16_t* const* add, int add_count, const int16_t* const* sub, int sub_count)
+		{
+			// A quiet move and a capture: by far the most common cases.
+			if (add_count == 1 && (sub_count == 1 || sub_count == 2))
+			{
+				const int16_t* add_0 = add[0];
+				const int16_t* sub_0 = sub[0];
+
+				if (sub_count == 1)
+				{
+					for (int i = 0; i < EMBEDDING_DIM; i += 16)
+					{
+						__m256i v = _mm256_load_si256((const __m256i*)(src + i));
+						v = _mm256_add_epi16(v, _mm256_load_si256((const __m256i*)(add_0 + i)));
+						v = _mm256_sub_epi16(v, _mm256_load_si256((const __m256i*)(sub_0 + i)));
+						_mm256_store_si256((__m256i*)(dst + i), v);
+					}
+				}
+				else
+				{
+					const int16_t* sub_1 = sub[1];
+
+					for (int i = 0; i < EMBEDDING_DIM; i += 16)
+					{
+						__m256i v = _mm256_load_si256((const __m256i*)(src + i));
+						v = _mm256_add_epi16(v, _mm256_load_si256((const __m256i*)(add_0 + i)));
+						v = _mm256_sub_epi16(v, _mm256_load_si256((const __m256i*)(sub_0 + i)));
+						v = _mm256_sub_epi16(v, _mm256_load_si256((const __m256i*)(sub_1 + i)));
+						_mm256_store_si256((__m256i*)(dst + i), v);
+					}
+				}
+
+				return;
+			}
+
+			// Any number of rows: keep a block of 8 registers loaded while going through them.
+			constexpr int BLOCK = 8 * 16;
+			static_assert(EMBEDDING_DIM % BLOCK == 0);
+
+			for (int start = 0; start < EMBEDDING_DIM; start += BLOCK)
+			{
+				__m256i v[8];
+
+				for (int k = 0; k < 8; ++k)
+					v[k] = _mm256_load_si256((const __m256i*)(src + start + k * 16));
+
+				for (int row = 0; row < add_count; ++row)
+					for (int k = 0; k < 8; ++k)
+						v[k] = _mm256_add_epi16(v[k], _mm256_load_si256((const __m256i*)(add[row] + start + k * 16)));
+
+				for (int row = 0; row < sub_count; ++row)
+					for (int k = 0; k < 8; ++k)
+						v[k] = _mm256_sub_epi16(v[k], _mm256_load_si256((const __m256i*)(sub[row] + start + k * 16)));
+
+				for (int k = 0; k < 8; ++k)
+					_mm256_store_si256((__m256i*)(dst + start + k * 16), v[k]);
+			}
+		}
+
+		// Builds one perspective from the refresh cache instead of from the parent.
+		__declspec(noinline) void refresh_accumulator(const board& chess_board, int perspective) const
+		{
+			uint8_t king_square = chess_board.king_square[perspective];
+			bool mirror = perspective_mirror(king_square, perspective);
+			refresh_entry& entry = refresh_cache[perspective][king_square];
+
+			// Up to 32 pieces and 4 castling rights either way.
+			const int16_t* add[36];
+			const int16_t* sub[36];
+			int add_count = 0;
+			int sub_count = 0;
+
+			for (int color = 0; color < COLOR_NB; ++color)
+			{
+				for (int piece = 0; piece < PIECE_NB; ++piece)
+				{
+					if (piece == KING && color == perspective)
+						continue;
+
+					uint64_t now = chess_board.pieces[color][piece];
+					uint64_t before = entry.pieces[color][piece];
+
+					uint64_t appeared = now & ~before;
+					while (appeared)
+						add[add_count++] = embedding_row(get_embedding_index(king_square, perspective, color, piece, pop_lsb(appeared)));
+
+					uint64_t disappeared = before & ~now;
+					while (disappeared)
+						sub[sub_count++] = embedding_row(get_embedding_index(king_square, perspective, color, piece, pop_lsb(disappeared)));
+
+					entry.pieces[color][piece] = now;
+				}
+			}
+
+			for (int right = 0; right < 4; ++right)
+			{
+				bool now = (chess_board.castling_rights >> right) & 1;
+				bool before = (entry.castling_rights >> right) & 1;
+
+				if (now && !before)
+					add[add_count++] = embedding_row(get_castling_embedding_index(perspective, right, mirror));
+				else if (before && !now)
+					sub[sub_count++] = embedding_row(get_castling_embedding_index(perspective, right, mirror));
+			}
+			entry.castling_rights = chess_board.castling_rights;
+
+			apply_rows(entry.accumulator, entry.accumulator, add, add_count, sub, sub_count);
+			std::memcpy(accumulator[perspective], entry.accumulator, sizeof(entry.accumulator));
+			accumulator_ready[perspective] = true;
+		}
+
+		// Fills in one perspective: walks back to the nearest ancestor that has it, then applies
+		// the moves since then. If this side's king moved on the way, refreshes instead.
+		__forceinline void ensure_accumulator(const board& chess_board, int perspective) const
+		{
+			if (accumulator_ready[perspective])
+				return;
+
+			const NNUE* pending[MAX_DEPTH + 2];
+			int pending_count = 0;
+			const NNUE* node = this;
+
+			while (!node->accumulator_ready[perspective])
+			{
+				if (node->moved_king_color == perspective)
+				{
+					refresh_accumulator(chess_board, perspective);
+					return;
+				}
+
+				pending[pending_count++] = node;
+				node = node->parent;
+			}
+
+			// This side's king has not moved since `node`, so one king square serves the whole path.
+			uint8_t king_square = chess_board.king_square[perspective];
+			bool mirror = perspective_mirror(king_square, perspective);
+
+			while (pending_count > 0)
+			{
+				const NNUE* next = pending[--pending_count];
+
+				const int16_t* add[2];
+				const int16_t* sub[2 + 4];
+				int add_count = 0;
+				int sub_count = 0;
+
+				for (int i = 0; i < next->added_count; ++i)
+				{
+					const piece_on_square& p = next->added[i];
+					add[add_count++] = embedding_row(get_embedding_index(king_square, perspective, p.color, p.piece, p.square));
+				}
+
+				for (int i = 0; i < next->removed_count; ++i)
+				{
+					const piece_on_square& p = next->removed[i];
+					sub[sub_count++] = embedding_row(get_embedding_index(king_square, perspective, p.color, p.piece, p.square));
+				}
+
+				if (next->lost_castling_rights)
+				{
+					for (int right = 0; right < 4; ++right)
+						if ((next->lost_castling_rights >> right) & 1)
+							sub[sub_count++] = embedding_row(get_castling_embedding_index(perspective, right, mirror));
+				}
+
+				apply_rows(next->accumulator[perspective], node->accumulator[perspective], add, add_count, sub, sub_count);
+				next->accumulator_ready[perspective] = true;
+				node = next;
+			}
 		}
 
 	public:
+		// Needs both accumulators to be ready: call it after build_accumulator(), or use evaluate().
 		__forceinline int forward(int color) const
 		{
 			const int16_t* __restrict us = accumulator[color];
@@ -154,52 +341,54 @@ struct NNUE
 
 			const __m256i zero = _mm256_setzero_si256();
 			const __m256i qa = _mm256_set1_epi16((short)QA);
+			const __m256i offset = _mm256_set1_epi16((short)0x8000);
+
+			// Clamped inputs, squared. A square goes up to 65025, so 32768 is subtracted to fit
+			// int16; fc1_b already contains the matching correction.
+			alignas(32) int16_t squared[INPUT];
+
+			for (int half = 0; half < 2; ++half)
+			{
+				const int16_t* __restrict in = half == 0 ? us : them;
+
+				for (int i = 0; i < EMBEDDING_DIM; i += 16)
+				{
+					__m256i c = _mm256_min_epi16(_mm256_max_epi16(_mm256_load_si256((const __m256i*)(in + i)), zero), qa);
+					_mm256_store_si256((__m256i*)(squared + half * EMBEDDING_DIM + i), _mm256_xor_si256(_mm256_mullo_epi16(c, c), offset));
+				}
+			}
+
+			static_assert(H1 == 32, "the four accumulators below hold exactly 32 outputs");
+
+			const __m256i* bias = (const __m256i*)fc1_b;
+			__m256i a0 = _mm256_load_si256(bias + 0);
+			__m256i a1 = _mm256_load_si256(bias + 1);
+			__m256i a2 = _mm256_load_si256(bias + 2);
+			__m256i a3 = _mm256_load_si256(bias + 3);
+
+			for (int i = 0; i < INPUT; i += 2)
+			{
+				int pair_bits;
+				std::memcpy(&pair_bits, squared + i, sizeof(pair_bits));
+
+				const __m256i pair = _mm256_set1_epi32(pair_bits);
+				const __m128i* w = (const __m128i*)(fc1_w + (size_t)i * H1);
+
+				a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(pair, _mm256_cvtepi8_epi16(_mm_load_si128(w + 0))));
+				a1 = _mm256_add_epi32(a1, _mm256_madd_epi16(pair, _mm256_cvtepi8_epi16(_mm_load_si128(w + 1))));
+				a2 = _mm256_add_epi32(a2, _mm256_madd_epi16(pair, _mm256_cvtepi8_epi16(_mm_load_si128(w + 2))));
+				a3 = _mm256_add_epi32(a3, _mm256_madd_epi16(pair, _mm256_cvtepi8_epi16(_mm_load_si128(w + 3))));
+			}
 
 			alignas(32) float h1[H1];
 
-			const float fc1_dequant = 1.0f / (float)((int64_t)QA * QA * QB);
+			const __m256 fc1_dequant = _mm256_set1_ps(1.0f / (float)((int64_t)QA * QA * QB));
+			const __m256 zero_ps = _mm256_setzero_ps();
 
-			for (int o = 0; o < H1; o += 4)
-			{
-				const int8_t* __restrict w0 = fc1_w + (o + 0) * INPUT;
-				const int8_t* __restrict w1 = fc1_w + (o + 1) * INPUT;
-				const int8_t* __restrict w2 = fc1_w + (o + 2) * INPUT;
-				const int8_t* __restrict w3 = fc1_w + (o + 3) * INPUT;
-
-				__m256i a0 = _mm256_setzero_si256();
-				__m256i a1 = _mm256_setzero_si256();
-				__m256i a2 = _mm256_setzero_si256();
-				__m256i a3 = _mm256_setzero_si256();
-
-				for (int half = 0; half < 2; ++half)
-				{
-					const int16_t* __restrict in = half == 0 ? us : them;
-					int off = half * EMBEDDING_DIM;
-
-					for (int i = 0; i < EMBEDDING_DIM; i += 16)
-					{
-						__m256i c = _mm256_min_epi16(_mm256_max_epi16(_mm256_load_si256((const __m256i*)(in + i)), zero), qa);
-
-						a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(_mm256_mullo_epi16(c, _mm256_cvtepi8_epi16(_mm_loadu_si128((const __m128i*)(w0 + off + i)))), c));
-						a1 = _mm256_add_epi32(a1, _mm256_madd_epi16(_mm256_mullo_epi16(c, _mm256_cvtepi8_epi16(_mm_loadu_si128((const __m128i*)(w1 + off + i)))), c));
-						a2 = _mm256_add_epi32(a2, _mm256_madd_epi16(_mm256_mullo_epi16(c, _mm256_cvtepi8_epi16(_mm_loadu_si128((const __m128i*)(w2 + off + i)))), c));
-						a3 = _mm256_add_epi32(a3, _mm256_madd_epi16(_mm256_mullo_epi16(c, _mm256_cvtepi8_epi16(_mm_loadu_si128((const __m128i*)(w3 + off + i)))), c));
-					}
-				}
-
-				__m256i acc[4] = { a0, a1, a2, a3 };
-				for (int k = 0; k < 4; ++k)
-				{
-					__m256i s64 = _mm256_add_epi64(
-						_mm256_cvtepi32_epi64(_mm256_castsi256_si128(acc[k])),
-						_mm256_cvtepi32_epi64(_mm256_extracti128_si256(acc[k], 1)));
-					__m128i s = _mm_add_epi64(_mm256_castsi256_si128(s64), _mm256_extracti128_si256(s64, 1));
-					int64_t sum = (int64_t)_mm_cvtsi128_si64(s) + (int64_t)_mm_extract_epi64(s, 1) + fc1_b[o + k];
-
-					float out1 = (float)sum * fc1_dequant;
-					h1[o + k] = out1 > 0.0f ? out1 : 0.0f;
-				}
-			}
+			_mm256_store_ps(h1 + 0, _mm256_max_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(a0), fc1_dequant), zero_ps));
+			_mm256_store_ps(h1 + 8, _mm256_max_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(a1), fc1_dequant), zero_ps));
+			_mm256_store_ps(h1 + 16, _mm256_max_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(a2), fc1_dequant), zero_ps));
+			_mm256_store_ps(h1 + 24, _mm256_max_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(a3), fc1_dequant), zero_ps));
 
 			alignas(32) float h2[H2];
 			for (int o = 0; o < H2; ++o)
@@ -222,6 +411,9 @@ struct NNUE
 		__forceinline void build_accumulator(const board& chess_board)
 		{
 			std::memset(accumulator, 0, sizeof(accumulator));
+
+			accumulator_ready[WHITE] = accumulator_ready[BLACK] = true;
+			output_ready[WHITE] = output_ready[BLACK] = false;
 
 			for (int color = 0; color < COLOR_NB; ++color)
 			{
@@ -265,86 +457,70 @@ struct NNUE
 			}
 		}
 
-		__forceinline void update(const board& new_board, const board& prev_board, uint16_t action)
+		// Makes this the network state after `action`, played on prev_board to reach new_board.
+		// Only records the change; `previous` must outlive this object.
+		__forceinline void set_move(const NNUE& previous, const board& new_board, const board& prev_board, uint16_t action)
 		{
+			parent = &previous;
+			accumulator_ready[WHITE] = accumulator_ready[BLACK] = false;
+			output_ready[WHITE] = output_ready[BLACK] = false;
+
 			int from = from_sq(action);
-			uint8_t full_piece = prev_board.squares[from];
-			int piece = full_piece_piece(full_piece);
-
-			if (piece == KING)
-			{
-				build_accumulator(new_board);
-
-				return;
-			}
-
 			int to = to_sq(action);
-			int color = full_piece_color(full_piece);
 			int action_flags = flags(action);
 
-			uint8_t full_captured_piece = prev_board.squares[to];
-			if (full_captured_piece != 0xFF)
+			uint8_t color = (uint8_t)full_piece_color(prev_board.squares[from]);
+			uint8_t piece = (uint8_t)full_piece_piece(prev_board.squares[from]);
+			uint8_t new_piece = is_promo(action_flags) ? (uint8_t)promo_piece(action_flags) : piece;
+
+			moved_king_color = piece == KING ? color : (uint8_t)COLOR_NB;
+			lost_castling_rights = prev_board.castling_rights & ~new_board.castling_rights;
+
+			removed[0] = { color, piece, (uint8_t)from };
+			removed_count = 1;
+			added[0] = { color, new_piece, (uint8_t)to };
+			added_count = 1;
+
+			uint8_t captured = prev_board.squares[to];
+
+			if (captured != 0xFF)
 			{
-				int captured_piece = full_piece_piece(full_captured_piece);
-				int captured_color = full_piece_color(full_captured_piece);
-				remove_piece(prev_board.king_square, captured_color, captured_piece, to);
+				removed[removed_count++] = { (uint8_t)full_piece_color(captured), (uint8_t)full_piece_piece(captured), (uint8_t)to };
+			}
+			else if (action_flags == EN_PASSANT)
+			{
+				removed[removed_count++] = { (uint8_t)(color ^ 1), PAWN, (uint8_t)(color == WHITE ? to - 8 : to + 8) };
+			}
+			else if (action_flags >= CASTLE_WHITE_KINGSIDE)
+			{
+				bool kingside = to > from;
+				removed[removed_count++] = { color, ROOK, (uint8_t)(kingside ? to + 1 : to - 2) };
+				added[added_count++] = { color, ROOK, (uint8_t)(kingside ? to - 1 : to + 1) };
+			}
+		}
+
+		// Network score of chess_board, the position this object stands for, for the side to move.
+		__forceinline int evaluate(const board& chess_board) const
+		{
+			int color = chess_board.side_to_move;
+
+			if (!output_ready[color])
+			{
+				ensure_accumulator(chess_board, WHITE);
+				ensure_accumulator(chess_board, BLACK);
+
+				output[color] = forward(color);
+				output_ready[color] = true;
 			}
 
-			uint8_t old_rights = prev_board.castling_rights;
-			uint8_t new_rights = new_board.castling_rights;
-
-			if ((old_rights ^ new_rights) != 0)
-			{
-				for (int perspective = 0; perspective < COLOR_NB; ++perspective)
-				{
-					bool mirror = perspective_mirror(new_board.king_square[perspective], perspective);
-
-					if ((old_rights & CASTLE_WHITE_KINGSIDE_RIGHT) && !(new_rights & CASTLE_WHITE_KINGSIDE_RIGHT))
-						remove_castling_right(perspective, 0, mirror);
-					else if (!(old_rights & CASTLE_WHITE_KINGSIDE_RIGHT) && (new_rights & CASTLE_WHITE_KINGSIDE_RIGHT))
-						add_castling_right(perspective, 0, mirror);
-
-					if ((old_rights & CASTLE_WHITE_QUEENSIDE_RIGHT) && !(new_rights & CASTLE_WHITE_QUEENSIDE_RIGHT))
-						remove_castling_right(perspective, 1, mirror);
-					else if (!(old_rights & CASTLE_WHITE_QUEENSIDE_RIGHT) && (new_rights & CASTLE_WHITE_QUEENSIDE_RIGHT))
-						add_castling_right(perspective, 1, mirror);
-
-					if ((old_rights & CASTLE_BLACK_KINGSIDE_RIGHT) && !(new_rights & CASTLE_BLACK_KINGSIDE_RIGHT))
-						remove_castling_right(perspective, 2, mirror);
-					else if (!(old_rights & CASTLE_BLACK_KINGSIDE_RIGHT) && (new_rights & CASTLE_BLACK_KINGSIDE_RIGHT))
-						add_castling_right(perspective, 2, mirror);
-
-					if ((old_rights & CASTLE_BLACK_QUEENSIDE_RIGHT) && !(new_rights & CASTLE_BLACK_QUEENSIDE_RIGHT))
-						remove_castling_right(perspective, 3, mirror);
-					else if (!(old_rights & CASTLE_BLACK_QUEENSIDE_RIGHT) && (new_rights & CASTLE_BLACK_QUEENSIDE_RIGHT))
-						add_castling_right(perspective, 3, mirror);
-				}
-			}
-
-			if (piece == PAWN)
-			{
-				if (is_promo(action_flags))
-				{
-					int promo = promo_piece(action_flags);
-
-					remove_piece(prev_board.king_square, color, piece, from);
-					add_piece(new_board.king_square, color, promo, to);
-
-					return;
-				}
-				else if (action_flags == EN_PASSANT)
-				{
-					int captured_pawn_square = color == WHITE ? to - 8 : to + 8;
-					remove_piece(prev_board.king_square, color ^ 1, PAWN, captured_pawn_square);
-				}
-			}
-
-			remove_piece(prev_board.king_square, color, piece, from);
-			add_piece(new_board.king_square, color, piece, to);
+			return output[color];
 		}
 
 		__forceinline void test(const board& chess_board)
 		{
+			ensure_accumulator(chess_board, WHITE);
+			ensure_accumulator(chess_board, BLACK);
+
 			NNUE temp = *this;
 			temp.build_accumulator(chess_board);
 

@@ -60,6 +60,10 @@ static bool was_pondering;
 static uint16_t ponder_action;
 
 static std::mutex output_mutex;
+static bool search_output = true;
+
+void set_search_output(bool enabled) { search_output = enabled; }
+uint64_t get_search_nodes() { return nodes; }
 
 void uci_send(const std::string& line)
 {
@@ -162,7 +166,7 @@ static int draw_or_mate_score(const board& chess_board, int ply)
 static __forceinline int get_static_eval(const board& chess_board, const NNUE& net)
 {
 	int color = chess_board.side_to_move;
-	int score = (int)net.forward(color);
+	int score = net.evaluate(chess_board);
 
 	int idx = chess_board.pawn_king_hash & (CORR_SIZE - 1);
 	score += correction_history[color][idx] / CORR_GRAIN;
@@ -179,15 +183,13 @@ static __forceinline int SEE(const board& chess_board, uint16_t action)
 	int to = to_sq(action);
 	int action_flags = flags(action);
 
-	int victim = PAWN;
-	if (action_flags != EN_PASSANT)
-	{
-		uint8_t sq_content = chess_board.squares[to];
-		if (sq_content == 0xFF)
-			victim = 0;
-		else
-			victim = full_piece_piece(sq_content);
-	}
+	// What the first capture wins: nothing if `to` is empty, unless it is en passant.
+	uint8_t captured = chess_board.squares[to];
+	int initial_victim_value = 0;
+	if (action_flags == EN_PASSANT)
+		initial_victim_value = PIECE_VALUES[PAWN];
+	else if (captured != 0xFF)
+		initial_victim_value = PIECE_VALUES[full_piece_piece(captured)];
 
 	int attacker = full_piece_piece(chess_board.squares[from]);
 
@@ -195,8 +197,6 @@ static __forceinline int SEE(const board& chess_board, uint16_t action)
 
 	int gain[32];
 	int depth = 0;
-
-	int initial_victim_value = (victim == 0) ? 0 : PIECE_VALUES[victim];
 
 	if (is_promo(action_flags))
 	{
@@ -334,7 +334,11 @@ static int quiescence(const board& chess_board, const NNUE& net, int alpha, int 
 	int alpha_orig = alpha;
 
 	bool root_in_check = is_square_attacked(chess_board, chess_board.king_square[color], color ^ 1);
-	int stand_pat = entry && entry->static_eval != -INF ? entry->static_eval : get_static_eval(chess_board, net);
+
+	// In check there is no standing pat, so don't pay for an evaluation; -INF means "not computed".
+	int stand_pat = entry ? entry->static_eval : -INF;
+	if (stand_pat == -INF && !root_in_check)
+		stand_pat = get_static_eval(chess_board, net);
 
 	if (!root_in_check)
 	{
@@ -445,8 +449,8 @@ static int quiescence(const board& chess_board, const NNUE& net, int alpha, int 
 
 		tt.prefetch(temp_board.hash);
 
-		NNUE temp_net = net;
-		temp_net.update(temp_board, chess_board, action);
+		NNUE temp_net;
+		temp_net.set_move(net, temp_board, chess_board, action);
 
 		int score = -quiescence(temp_board, temp_net, -beta, -alpha, relative_depth + 1, absolute_depth + 1, action, moving_piece, prev_action_1, prev_piece_1);
 
@@ -798,8 +802,8 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 
 		tt.prefetch(temp_board.hash);
 
-		NNUE temp_net = net;
-		temp_net.update(temp_board, chess_board, action);
+		NNUE temp_net;
+		temp_net.set_move(net, temp_board, chess_board, action);
 
 		int score;
 
@@ -1213,8 +1217,8 @@ uint16_t get_best_action(const board& chess_board, action_list& legal_actions, c
 
 				tt.prefetch(temp_board.hash);
 
-				NNUE temp_net = net;
-				temp_net.update(temp_board, chess_board, action);
+				NNUE temp_net;
+				temp_net.set_move(net, temp_board, chess_board, action);
 
 				int score;
 
@@ -1341,7 +1345,8 @@ uint16_t get_best_action(const board& chess_board, action_list& legal_actions, c
 			<< " hashfull " << tt.hashfull()
 			<< " pv " << pv_string;
 
-		uci_send(info.str());
+		if (search_output)
+			uci_send(info.str());
 
 		time_factor *= 1.0f - (STABILITY_DECREMENT / 100.0f) * std::min(best_action_stability, MAX_STABILITY_STEPS);
 		time_factor = std::max(time_factor, MIN_TIME_FACTOR / 100.0f);
