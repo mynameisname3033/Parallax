@@ -135,5 +135,5 @@ To build:
 ## Documentation, attribution and license
 
 - **Documentation:** [Parallax Details](docs/Parallax%20Details.md) explains how the existing engine works and the decisions behind it.
-- **Attribution:** I originally wrote Parallax by hand, with feedback and review from an LLM (Claude). More recently, I have also been using Claude to write certain parts of the code like NNUE structure and dataset generation process. The current public release (v1.1.0) is the first to include some of this code; v1.0.2 and earlier predate it.
+- **Attribution:** I originally wrote Parallax by hand, with feedback and review from an LLM (Claude). More recently, I have also been using Claude to write certain parts of the code like NNUE structure and dataset generation process. v1.1.0 was the first public release to include some of this code; v1.0.2 and earlier predate it.
 - **License:** Parallax is available under the [MIT License](LICENSE).
