@@ -341,44 +341,57 @@ struct NNUE
 
 			const __m256i zero = _mm256_setzero_si256();
 			const __m256i qa = _mm256_set1_epi16((short)QA);
-			const __m256i offset = _mm256_set1_epi16((short)0x8000);
+			const __m256i half_step = _mm256_set1_epi16(256);
 
-			// Clamped inputs, squared. A square goes up to 65025, so 32768 is subtracted to fit
-			// int16; fc1_b already contains the matching correction.
-			alignas(32) int16_t squared[INPUT];
+			// Clamped inputs, squared and rounded to 7 bits: 0..127 in steps of 512. That loses a
+			// little precision, but lets the int8 weights be used without widening them first.
+			alignas(32) uint8_t squared[INPUT];
 
 			for (int half = 0; half < 2; ++half)
 			{
 				const int16_t* __restrict in = half == 0 ? us : them;
 
-				for (int i = 0; i < EMBEDDING_DIM; i += 16)
+				for (int i = 0; i < EMBEDDING_DIM; i += 32)
 				{
-					__m256i c = _mm256_min_epi16(_mm256_max_epi16(_mm256_load_si256((const __m256i*)(in + i)), zero), qa);
-					_mm256_store_si256((__m256i*)(squared + half * EMBEDDING_DIM + i), _mm256_xor_si256(_mm256_mullo_epi16(c, c), offset));
+					__m256i lo = _mm256_min_epi16(_mm256_max_epi16(_mm256_load_si256((const __m256i*)(in + i)), zero), qa);
+					__m256i hi = _mm256_min_epi16(_mm256_max_epi16(_mm256_load_si256((const __m256i*)(in + i + 16)), zero), qa);
+
+					// 255 * 255 + 256 still fits an unsigned 16-bit lane.
+					lo = _mm256_srli_epi16(_mm256_add_epi16(_mm256_mullo_epi16(lo, lo), half_step), 9);
+					hi = _mm256_srli_epi16(_mm256_add_epi16(_mm256_mullo_epi16(hi, hi), half_step), 9);
+
+					// packus works per 128-bit lane; the permute restores the order.
+					__m256i packed = _mm256_permute4x64_epi64(_mm256_packus_epi16(lo, hi), 0xD8);
+					_mm256_store_si256((__m256i*)(squared + half * EMBEDDING_DIM + i), packed);
 				}
 			}
 
 			static_assert(H1 == 32, "the four accumulators below hold exactly 32 outputs");
 
-			const __m256i* bias = (const __m256i*)fc1_b;
-			__m256i a0 = _mm256_load_si256(bias + 0);
-			__m256i a1 = _mm256_load_si256(bias + 1);
-			__m256i a2 = _mm256_load_si256(bias + 2);
-			__m256i a3 = _mm256_load_si256(bias + 3);
+			const __m256i ones = _mm256_set1_epi16(1);
+			__m256i a0 = zero, a1 = zero, a2 = zero, a3 = zero;
 
-			for (int i = 0; i < INPUT; i += 2)
+			for (int i = 0; i < INPUT; i += 4)
 			{
-				int pair_bits;
-				std::memcpy(&pair_bits, squared + i, sizeof(pair_bits));
+				int group_bits;
+				std::memcpy(&group_bits, squared + i, sizeof(group_bits));
 
-				const __m256i pair = _mm256_set1_epi32(pair_bits);
-				const __m128i* w = (const __m128i*)(fc1_w + (size_t)i * H1);
+				const __m256i group = _mm256_set1_epi32(group_bits);
+				const __m256i* w = (const __m256i*)(fc1_w + (size_t)i * H1);
 
-				a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(pair, _mm256_cvtepi8_epi16(_mm_load_si128(w + 0))));
-				a1 = _mm256_add_epi32(a1, _mm256_madd_epi16(pair, _mm256_cvtepi8_epi16(_mm_load_si128(w + 1))));
-				a2 = _mm256_add_epi32(a2, _mm256_madd_epi16(pair, _mm256_cvtepi8_epi16(_mm_load_si128(w + 2))));
-				a3 = _mm256_add_epi32(a3, _mm256_madd_epi16(pair, _mm256_cvtepi8_epi16(_mm_load_si128(w + 3))));
+				// maddubs can't saturate: 2 * 127 * 128 = 32512.
+				a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(_mm256_maddubs_epi16(group, _mm256_load_si256(w + 0)), ones));
+				a1 = _mm256_add_epi32(a1, _mm256_madd_epi16(_mm256_maddubs_epi16(group, _mm256_load_si256(w + 1)), ones));
+				a2 = _mm256_add_epi32(a2, _mm256_madd_epi16(_mm256_maddubs_epi16(group, _mm256_load_si256(w + 2)), ones));
+				a3 = _mm256_add_epi32(a3, _mm256_madd_epi16(_mm256_maddubs_epi16(group, _mm256_load_si256(w + 3)), ones));
 			}
+
+			// Back to the scale of the exact squares, which is the scale of the biases.
+			const __m256i* bias = (const __m256i*)fc1_b;
+			a0 = _mm256_add_epi32(_mm256_slli_epi32(a0, 9), _mm256_load_si256(bias + 0));
+			a1 = _mm256_add_epi32(_mm256_slli_epi32(a1, 9), _mm256_load_si256(bias + 1));
+			a2 = _mm256_add_epi32(_mm256_slli_epi32(a2, 9), _mm256_load_si256(bias + 2));
+			a3 = _mm256_add_epi32(_mm256_slli_epi32(a3, 9), _mm256_load_si256(bias + 3));
 
 			alignas(32) float h1[H1];
 

@@ -105,7 +105,7 @@ void init_parameters()
 	size_t offset = header_bytes;
 
 	embeddings = (int16_t*)_mm_malloc(sizeof(int16_t) * EMBEDDINGS * EMBEDDING_DIM, 32);
-	fc1_w = (int8_t*)_mm_malloc(sizeof(int8_t) * H1 * INPUT, 64); // one input pair = one cache line
+	fc1_w = (int8_t*)_mm_malloc(sizeof(int8_t) * H1 * INPUT, 64); // four inputs = two cache lines
 	fc1_b = (int32_t*)_mm_malloc(sizeof(int32_t) * H1, 32);
 	fc2_w = (float*)_mm_malloc(sizeof(float) * H2 * H1, 32);
 	fc2_b = (float*)_mm_malloc(sizeof(float) * H2, 32);
@@ -129,25 +129,25 @@ void init_parameters()
 
 	for (int o = 0; o < H1; ++o)
 	{
-		int64_t weight_sum = 0, positive = 0, negative = 0;
+		int64_t positive = 0, negative = 0;
 
 		for (int i = 0; i < INPUT; ++i)
 		{
 			int8_t w = file_w[o * INPUT + i];
-			fc1_w[(i / 2) * (H1 * 2) + o * 2 + (i & 1)] = w;
+			fc1_w[(i / 4) * (H1 * 4) + o * 4 + (i & 3)] = w;
 
-			weight_sum += w;
 			(w > 0 ? positive : negative) += std::abs((int)w);
 		}
 
-		// forward() sums in 32 bits. Intermediate wraparound is harmless, but the true sum has to fit.
+		// forward() sums in 32 bits, with inputs worth at most 127 * 512 < QA * QA each.
+		// Intermediate wraparound is harmless, but the true sum has to fit.
 		if (std::max(positive, negative) * QA * QA + std::abs((int64_t)file_b[o]) > INT32_MAX)
 		{
 			std::cerr << "Embedded NNUE first layer output " << o << " can overflow 32 bits." << std::endl;
 			exit(1);
 		}
 
-		fc1_b[o] = (int32_t)(uint32_t)(file_b[o] + 32768 * weight_sum);
+		fc1_b[o] = file_b[o];
 	}
 
 	read(fc2_w, sizeof(float), H2 * H1);
