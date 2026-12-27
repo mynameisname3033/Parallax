@@ -346,7 +346,7 @@ def compress():
             if not line:
                 continue
             try:
-                # Only the first two columns (fen, cp) are needed; some label files have more after cp.
+                # Only the first two columns (fen, cp) are used here; result, game and Elo follow.
                 fen, cp_str = line.split("\t")[:2]
                 board = chess.Board(fen)
                 cp = int(cp_str)

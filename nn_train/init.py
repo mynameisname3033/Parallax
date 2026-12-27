@@ -7,10 +7,10 @@ import os
 import subprocess
 import time
 
-PGN_PATH = "dataset.pgn"
+PGN_PATH = r"C:/Users/akhil/Downloads/lichess_5m_2016-11/lichess_5m.pgn"
 OUT_PATH = "labels.txt"
 CHECKPOINT_PATH = "pgn_checkpoint.txt"
-STOCKFISH_PATH = "stockfish.exe"
+STOCKFISH_PATH = r"C:/Users/akhil/Downloads/stockfish-windows-x86-64-universal/stockfish/stockfish-windows-x86-64-universal.exe"
 
 MAX_GAMES = 1_000_000_000
 MOVE_SAMPLE_PROB = 0.12
@@ -39,6 +39,17 @@ SKIP_DEEP_ABOVE_CP = STABILITY_MARGIN_CP + (1 + STABILITY_MARGIN_FRAC) * MAX_LAB
 # train.py. Within one game every repeated position is still skipped.
 DEDUP_MAX_PLY = 30
 
+# Columns of each row in OUT_PATH, tab-separated. cp and result are from White's point of
+# view; result is 1, 0 or -1. game is the Lichess game ID, unique across PGN files, so
+# train/validation can be split by game and extra tags can be looked up later. Elo is -1 if
+# the PGN has no rating tag.
+OUTPUT_COLUMNS = ("fen", "cp", "result", "game", "white_elo", "black_elo")
+
+RESULTS = {"1-0": 1, "1/2-1/2": 0, "0-1": -1}
+
+# The result of a game that ended this way says nothing about the position.
+SKIP_TERMINATIONS = {"Abandoned", "Rules infraction", "Unterminated"}
+
 BATCH_SIZE = 4096
 NUM_WORKERS = 14
 STOCKFISH_THREADS_PER_WORKER = 1
@@ -55,6 +66,27 @@ def fen_ply(fen):
     # Plies played since the start position, from the fullmove number and side to move.
     fields = fen.split(" ")
     return 2 * (int(fields[5]) - 1) + (fields[1] == "b")
+
+
+def parse_elo(text):
+    return int(text) if text.isdecimal() else -1
+
+
+def game_info(headers, game_index):
+    """The (result, game, white_elo, black_elo) columns, or None if the game has no usable result."""
+    result = RESULTS.get(headers.get("Result"))
+    if result is None or headers.get("Termination") in SKIP_TERMINATIONS:
+        return None
+
+    # "https://lichess.org/31JqNSNn" -> "31JqNSNn"
+    site = headers.get("Site", "")
+    if "lichess.org/" in site:
+        game_id = site.rsplit("/", 1)[1].strip()
+    else:
+        # Not a Lichess game: number it within its PGN file.
+        game_id = f"{os.path.basename(PGN_PATH)}:{game_index}"
+
+    return result, game_id, parse_elo(headers.get("WhiteElo", "")), parse_elo(headers.get("BlackElo", ""))
 
 
 MATE_SCORE = 100_000
@@ -148,7 +180,7 @@ def eval_loop(input_queue, output_queue):
             if batch is None:
                 break
 
-            for fen in batch:
+            for fen, info in batch:
                 try:
                     shallow_cp, _ = engine.analyse(fen, EVAL_NODES_SHALLOW)
                     if shallow_cp is None or abs(shallow_cp) > SKIP_DEEP_ABOVE_CP:
@@ -185,7 +217,7 @@ def eval_loop(input_queue, output_queue):
                 if abs(cp_eval) > MAX_LABEL_CP:
                     continue
 
-                output_queue.put((fen, cp_eval))
+                output_queue.put((fen, cp_eval, *info))
                 nonvolatile_positions_evaluated += 1
 
                 if nonvolatile_positions_evaluated % 2000 == 0:
@@ -209,8 +241,8 @@ def writer_process(output_queue):
             if item is None:
                 break
 
-            fen, cp_eval = item
-            out.write(f"{fen}\t{cp_eval}\n")
+            assert len(item) == len(OUTPUT_COLUMNS)
+            out.write("\t".join(map(str, item)) + "\n")
             positions_written += 1
             if positions_written % 5000 == 0:
                 print(f"[Writer] Positions written: {positions_written}")
@@ -300,6 +332,7 @@ def main():
     games_done = 0
     fens_sent = 0
     duplicates_skipped = 0
+    games_skipped = 0
     start = time.time()
     batch = []
     start_offset = 0
@@ -326,7 +359,12 @@ def main():
             board = game.board()
             seen_in_game = set()
 
-            for ply, move in enumerate(game.mainline_moves(), start=1):
+            info = game_info(game.headers, games_done)
+            if info is None:
+                games_skipped += 1
+            moves = game.mainline_moves() if info is not None else ()
+
+            for ply, move in enumerate(moves, start=1):
                 board.push(move)
 
                 if random.random() > MOVE_SAMPLE_PROB:
@@ -357,7 +395,7 @@ def main():
                 else:
                     seen_in_game.add(key)
 
-                batch.append(fen)
+                batch.append((fen, info))
                 fens_sent += 1
 
                 if len(batch) >= BATCH_SIZE:
@@ -373,7 +411,7 @@ def main():
                 check_processes(workers, writer, input_queue, output_queue)
                 save_checkpoint(pgn.tell(), games_done)
                 end = time.time()
-                print(f"[Main] Games processed: {games_done}, FENs queued: {fens_sent}, Duplicates skipped: {duplicates_skipped}, Input queue size: {input_queue.qsize()}, Time: {end - start:.2f}s")
+                print(f"[Main] Games processed: {games_done}, FENs queued: {fens_sent}, Duplicates skipped: {duplicates_skipped}, Games without a usable result: {games_skipped}, Input queue size: {input_queue.qsize()}, Time: {end - start:.2f}s")
 
         if batch:
             input_queue.put(batch)
