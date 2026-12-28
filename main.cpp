@@ -300,7 +300,7 @@ int main(int argc, char* argv[])
 
 			out << "option name CAPTURE_HISTORY_SEE_SCORE_DIVISOR type spin default 16 min 1 max 4096" << '\n';
 
-			out << "option name CORR_WEIGHT type spin default 8 min 1 max 1024" << '\n';
+			out << "option name CORR_WEIGHT type spin default 64 min 1 max 1024" << '\n';
 			out << "option name CORR_GRAIN type spin default 256 min 1 max 4096" << '\n';
 			out << "option name CORR_MAX type spin default 16384 min 1 max 1048576" << '\n';
 
