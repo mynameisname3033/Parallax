@@ -53,7 +53,7 @@ These results represent earlier public versions of Parallax and serve as a basel
 
 Parallax 1.0.1 was listed on the CCRL 2m+1 list at 3223. CCRL updates its ratings as testing continues, so the current figure may differ; see the [live list](https://computerchess.org.uk/ccrl/404/).
 
-### Independent testing
+### My own testing (version 1.0.0)
 
 I ran 1,328 games between Parallax 1.0.0 and six engines that have CCRL 40/15 ratings.
 
