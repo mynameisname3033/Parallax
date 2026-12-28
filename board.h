@@ -26,7 +26,12 @@ struct board
 	uint64_t occupied[COLOR_NB];
 	uint8_t squares[64];
 	uint64_t hash;
-	uint64_t pawn_king_hash;
+
+	// Hashes of parts of the position, used as keys by the correction history: the pawns, the
+	// minor pieces with both kings, and each side's pieces other than pawns (king included).
+	uint64_t pawn_hash;
+	uint64_t minor_hash;
+	uint64_t non_pawn_hash[COLOR_NB];
 
 	// Hashes of the positions leading to this one, for repetition detection. The ring is shared
 	// by all boards so that copying a board stays cheap: each board owns the entries up to its
@@ -183,17 +188,14 @@ struct board
 				en_passant_square = -1;
 		}
 
-		pawn_king_hash = 0;
-		for (int color = 0; color < COLOR_NB; ++color)
+		pawn_hash = 0;
+		minor_hash = 0;
+		non_pawn_hash[WHITE] = 0;
+		non_pawn_hash[BLACK] = 0;
+		for (int square = 0; square < 64; ++square)
 		{
-			uint64_t pawns = pieces[color][PAWN];
-			while (pawns)
-			{
-				int sq = (int)_tzcnt_u64(pawns);
-				pawns &= pawns - 1;
-				pawn_king_hash ^= zobrist_piece[color][PAWN][sq];
-			}
-			pawn_king_hash ^= zobrist_piece[color][KING][king_square[color]];
+			if (squares[square] != 0xFF)
+				toggle_correction_hashes(full_piece_color(squares[square]), full_piece_piece(squares[square]), square);
 		}
 
 		hash = zobrist_hash(*this);
@@ -202,6 +204,22 @@ struct board
 		push_repetition();
 
 		return true;
+	}
+
+	// Adds the piece to, or removes it from, the correction history keys it belongs to.
+	__forceinline void toggle_correction_hashes(int color, int piece, int square)
+	{
+		uint64_t key = zobrist_piece[color][piece][square];
+
+		if (piece == PAWN)
+		{
+			pawn_hash ^= key;
+			return;
+		}
+
+		non_pawn_hash[color] ^= key;
+		if (piece == KNIGHT || piece == BISHOP || piece == KING)
+			minor_hash ^= key;
 	}
 
 	__forceinline void make_action(uint16_t action)
@@ -229,11 +247,8 @@ struct board
 		hash ^= zobrist_piece[color][piece][from];
 		hash ^= zobrist_piece[color][piece][to];
 
-		if (piece == PAWN || piece == KING)
-		{
-			pawn_king_hash ^= zobrist_piece[color][piece][from];
-			pawn_king_hash ^= zobrist_piece[color][piece][to];
-		}
+		toggle_correction_hashes(color, piece, from);
+		toggle_correction_hashes(color, piece, to);
 
 		uint8_t full_captured_piece = squares[to];
 		if (full_captured_piece != 0xFF)
@@ -246,8 +261,7 @@ struct board
 
 			hash ^= zobrist_piece[captured_color][captured_piece][to];
 
-			if (captured_piece == PAWN)
-				pawn_king_hash ^= zobrist_piece[captured_color][PAWN][to];
+			toggle_correction_hashes(captured_color, captured_piece, to);
 
 			if (captured_piece == ROOK)
 			{
@@ -293,7 +307,8 @@ struct board
 				hash ^= zobrist_piece[color][PAWN][to];
 				hash ^= zobrist_piece[color][promo][to];
 
-				pawn_king_hash ^= zobrist_piece[color][PAWN][to];
+				toggle_correction_hashes(color, PAWN, to);
+				toggle_correction_hashes(color, promo, to);
 
 				side_to_move ^= 1;
 
@@ -325,7 +340,7 @@ struct board
 				squares[captured_pawn_square] = 0xFF;
 				hash ^= zobrist_piece[color ^ 1][PAWN][captured_pawn_square];
 
-				pawn_king_hash ^= zobrist_piece[color ^ 1][PAWN][captured_pawn_square];
+				toggle_correction_hashes(color ^ 1, PAWN, captured_pawn_square);
 			}
 		}
 		else if (piece == KING)
@@ -352,6 +367,9 @@ struct board
 
 				hash ^= zobrist_piece[WHITE][ROOK][7];
 				hash ^= zobrist_piece[WHITE][ROOK][5];
+
+				toggle_correction_hashes(WHITE, ROOK, 7);
+				toggle_correction_hashes(WHITE, ROOK, 5);
 			}
 			else if (action_flags == CASTLE_WHITE_QUEENSIDE)
 			{
@@ -366,6 +384,9 @@ struct board
 
 				hash ^= zobrist_piece[WHITE][ROOK][0];
 				hash ^= zobrist_piece[WHITE][ROOK][3];
+
+				toggle_correction_hashes(WHITE, ROOK, 0);
+				toggle_correction_hashes(WHITE, ROOK, 3);
 			}
 			else if (action_flags == CASTLE_BLACK_KINGSIDE)
 			{
@@ -380,6 +401,9 @@ struct board
 
 				hash ^= zobrist_piece[BLACK][ROOK][63];
 				hash ^= zobrist_piece[BLACK][ROOK][61];
+
+				toggle_correction_hashes(BLACK, ROOK, 63);
+				toggle_correction_hashes(BLACK, ROOK, 61);
 			}
 			else if (action_flags == CASTLE_BLACK_QUEENSIDE)
 			{
@@ -394,6 +418,9 @@ struct board
 
 				hash ^= zobrist_piece[BLACK][ROOK][56];
 				hash ^= zobrist_piece[BLACK][ROOK][59];
+
+				toggle_correction_hashes(BLACK, ROOK, 56);
+				toggle_correction_hashes(BLACK, ROOK, 59);
 			}
 
 			king_square[color] = to;

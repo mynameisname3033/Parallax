@@ -43,7 +43,11 @@ static int continuation_history_2[COLOR_NB][PIECE_NB][64][PIECE_NB][64];
 
 static int capture_history[COLOR_NB][PIECE_NB][64][PIECE_NB];
 
-static int correction_history[COLOR_NB][CORR_SIZE];
+// How far the network's score was off in earlier searches of similar positions, in
+// 1/CORR_GRAIN of a centipawn. Each table groups positions by a different key, and the
+// corrections of all of them are added up.
+enum correction_type { CORR_PAWN, CORR_MINOR, CORR_NON_PAWN_WHITE, CORR_NON_PAWN_BLACK, CORR_PREV_ACTION, CORR_NB };
+static int correction_history[CORR_NB][COLOR_NB][CORR_SIZE];
 
 static int max_seldepth = 0;
 
@@ -163,18 +167,40 @@ static int draw_or_mate_score(const board& chess_board, int ply)
 	return 0;
 }
 
-static __forceinline int get_static_eval(const board& chess_board, const NNUE& net)
+static __forceinline void get_correction_entries(const board& chess_board, uint16_t prev_action, int prev_piece, int* (&entries)[CORR_NB])
 {
 	int color = chess_board.side_to_move;
-	int score = net.evaluate(chess_board);
+	uint64_t prev_action_key = prev_action != 0 ? prev_piece * 64 + to_sq(prev_action) + 1 : 0;
 
-	int idx = chess_board.pawn_king_hash & (CORR_SIZE - 1);
-	score += correction_history[color][idx] / CORR_GRAIN;
+	entries[CORR_PAWN] = &correction_history[CORR_PAWN][color][chess_board.pawn_hash & (CORR_SIZE - 1)];
+	entries[CORR_MINOR] = &correction_history[CORR_MINOR][color][chess_board.minor_hash & (CORR_SIZE - 1)];
+	entries[CORR_NON_PAWN_WHITE] = &correction_history[CORR_NON_PAWN_WHITE][color][chess_board.non_pawn_hash[WHITE] & (CORR_SIZE - 1)];
+	entries[CORR_NON_PAWN_BLACK] = &correction_history[CORR_NON_PAWN_BLACK][color][chess_board.non_pawn_hash[BLACK] & (CORR_SIZE - 1)];
+	entries[CORR_PREV_ACTION] = &correction_history[CORR_PREV_ACTION][color][prev_action_key];
+}
 
-	score = std::min(score, MATE_THRESHOLD);
-	score = std::max(score, -MATE_THRESHOLD);
+static __forceinline int clamp_eval(int score)
+{
+	return std::clamp(score, -MATE_THRESHOLD, MATE_THRESHOLD);
+}
 
-	return score;
+// The network's score without any correction. This is what the TT stores: the corrections keep
+// changing, so they are added each time the score is used.
+static __forceinline int get_raw_eval(const board& chess_board, const NNUE& net)
+{
+	return clamp_eval(net.evaluate(chess_board));
+}
+
+static __forceinline int correct_eval(int raw_eval, const board& chess_board, uint16_t prev_action, int prev_piece)
+{
+	int* entries[CORR_NB];
+	get_correction_entries(chess_board, prev_action, prev_piece, entries);
+
+	int correction = 0;
+	for (int* entry : entries)
+		correction += *entry;
+
+	return clamp_eval(raw_eval + correction / CORR_GRAIN);
 }
 
 static __forceinline int SEE(const board& chess_board, uint16_t action)
@@ -302,7 +328,8 @@ static int quiescence(const board& chess_board, const NNUE& net, int alpha, int 
 
 	if (relative_depth >= MAX_QUIESCENCE_DEPTH || absolute_depth >= MAX_DEPTH)
 	{
-		return entry && entry->static_eval != -INF ? entry->static_eval : get_static_eval(chess_board, net);
+		int raw_eval = entry && entry->static_eval != -INF ? entry->static_eval : get_raw_eval(chess_board, net);
+		return correct_eval(raw_eval, chess_board, prev_action_1, prev_piece_1);
 	}
 
 	bool can_search_checks = relative_depth <= MAX_QUIET_QUIESCENCE_CHECK_DEPTH;
@@ -336,15 +363,17 @@ static int quiescence(const board& chess_board, const NNUE& net, int alpha, int 
 	bool root_in_check = is_square_attacked(chess_board, chess_board.king_square[color], color ^ 1);
 
 	// In check there is no standing pat, so don't pay for an evaluation; -INF means "not computed".
-	int stand_pat = entry ? entry->static_eval : -INF;
-	if (stand_pat == -INF && !root_in_check)
-		stand_pat = get_static_eval(chess_board, net);
+	int raw_eval = entry ? entry->static_eval : -INF;
+	if (raw_eval == -INF && !root_in_check)
+		raw_eval = get_raw_eval(chess_board, net);
 
 	if (!root_in_check)
 	{
+		int stand_pat = correct_eval(raw_eval, chess_board, prev_action_1, prev_piece_1);
+
 		if (beta <= stand_pat)
 		{
-			tt.add(chess_board.hash, 0, stand_pat, stand_pat, can_search_checks_flag, LOWERBOUND, true);
+			tt.add(chess_board.hash, 0, stand_pat, raw_eval, can_search_checks_flag, LOWERBOUND, true);
 			return stand_pat;
 		}
 
@@ -483,7 +512,7 @@ static int quiescence(const board& chess_board, const NNUE& net, int alpha, int 
 	else if (tt_score < -MATE_THRESHOLD)
 		tt_score -= absolute_depth;
 
-	tt.add(chess_board.hash, best_action, tt_score, stand_pat, can_search_checks_flag, flag, true);
+	tt.add(chess_board.hash, best_action, tt_score, raw_eval, can_search_checks_flag, flag, true);
 
 	return alpha;
 }
@@ -576,14 +605,16 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 			return tt_score;
 	}
 
-	int static_eval = entry && entry->static_eval != -INF ? entry->static_eval : -INF;
-	bool eval_is_computed = (static_eval != -INF);
+	int raw_eval = entry ? entry->static_eval : -INF;
+	bool eval_is_computed = (raw_eval != -INF);
+	int static_eval = eval_is_computed ? correct_eval(raw_eval, chess_board, prev_action_1, prev_piece_1) : -INF;
 
 	if (!root_is_pv && !root_in_check && excluded_action == 0 && depth_remaining >= MIN_NULL_PRUNING_DEPTH_REMAINING && (chess_board.pieces[color][KNIGHT] || chess_board.pieces[color][BISHOP] || chess_board.pieces[color][ROOK] || chess_board.pieces[color][QUEEN]))
 	{
 		if (!eval_is_computed)
 		{
-			static_eval = get_static_eval(chess_board, net);
+			raw_eval = get_raw_eval(chess_board, net);
+			static_eval = correct_eval(raw_eval, chess_board, prev_action_1, prev_piece_1);
 			eval_is_computed = true;
 		}
 
@@ -607,7 +638,7 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 
 				if (verify >= beta)
 				{
-					tt.add(key, 0, score_to_tt(beta, depth), static_eval, depth_remaining, LOWERBOUND, false);
+					tt.add(key, 0, score_to_tt(beta, depth), raw_eval, depth_remaining, LOWERBOUND, false);
 					return beta;
 				}
 			}
@@ -632,7 +663,8 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 	{
 		if (!eval_is_computed)
 		{
-			static_eval = get_static_eval(chess_board, net);
+			raw_eval = get_raw_eval(chess_board, net);
+			static_eval = correct_eval(raw_eval, chess_board, prev_action_1, prev_piece_1);
 			eval_is_computed = true;
 		}
 
@@ -652,13 +684,14 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 	{
 		if (!eval_is_computed)
 		{
-			static_eval = get_static_eval(chess_board, net);
+			raw_eval = get_raw_eval(chess_board, net);
+			static_eval = correct_eval(raw_eval, chess_board, prev_action_1, prev_piece_1);
 			eval_is_computed = true;
 		}
 
 		if (static_eval - RFP_MARGIN_MULTIPLIER * depth_remaining >= beta)
 		{
-			tt.add(key, 0, static_eval, static_eval, depth_remaining, LOWERBOUND, false);
+			tt.add(key, 0, static_eval, raw_eval, depth_remaining, LOWERBOUND, false);
 			return static_eval;
 		}
 	}
@@ -669,7 +702,8 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 	{
 		if (!eval_is_computed)
 		{
-			static_eval = get_static_eval(chess_board, net);
+			raw_eval = get_raw_eval(chess_board, net);
+			static_eval = correct_eval(raw_eval, chess_board, prev_action_1, prev_piece_1);
 			eval_is_computed = true;
 		}
 
@@ -1003,17 +1037,19 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 
 		if (!best_is_tactical && (flag == EXACT || (flag == LOWERBOUND && best_score > static_eval) || (flag == UPPERBOUND && best_score < static_eval)))
 		{
-			int idx = chess_board.pawn_king_hash & (CORR_SIZE - 1);
-			int diff = best_score - static_eval;
-			int bonus = std::clamp(diff * depth_remaining / CORR_WEIGHT, -CORR_MAX / 4, CORR_MAX / 4);
-			int& correction = correction_history[color][idx];
-			correction += bonus - correction * abs(bonus) / CORR_MAX;
+			int64_t scaled_diff = (int64_t)(best_score - static_eval) * depth_remaining * CORR_GRAIN / CORR_WEIGHT;
+			int bonus = (int)std::clamp<int64_t>(scaled_diff, -CORR_MAX / 4, CORR_MAX / 4);
+
+			int* entries[CORR_NB];
+			get_correction_entries(chess_board, prev_action_1, prev_piece_1, entries);
+			for (int* entry : entries)
+				*entry += bonus - *entry * abs(bonus) / CORR_MAX;
 		}
 	}
 
 	if (excluded_action == 0)
 	{
-		tt.add(key, best_action, score_to_tt(best_score, depth), static_eval, depth_remaining, flag, false);
+		tt.add(key, best_action, score_to_tt(best_score, depth), raw_eval, depth_remaining, flag, false);
 	}
 
 	return best_score;
