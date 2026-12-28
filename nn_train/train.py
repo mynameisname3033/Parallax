@@ -6,22 +6,15 @@ import torch.optim as optim
 import chess
 from torch.utils.data import DataLoader
 
-# Quantization scales (must match parameters.h / nnue.h in the engine).
-# QA: SCReLU clamp / feature-transformer scale (int16 accumulator).
-# QB: FC1 dense scale (int8). Only FC1 is quantized; FC2/FC3 stay float.
 QA = 255
 QB = 64
 
-# Feature layout (must match parameters.h / nnue.h).
 KING_BUCKETS = 32
 PIECE_PLANES = 11
 CASTLING_INPUTS = 4
 OUTPUT_BUCKETS = 1
 
-# Network file header: 16 little-endian uint32 in front of the weights. The engine's
-# init_parameters() refuses a file whose header or size doesn't match its build exactly.
-# Layout is documented in parameters.h; keep the two in step.
-NET_MAGIC = 0x4E584C50  # "PLXN"
+NET_MAGIC = 0x4E584C50
 NET_FORMAT_VERSION = 1
 NET_HEADER_WORDS = 16
 
@@ -37,14 +30,12 @@ def net_header(embeddings, embedding_dim, h1, h2, output, payload_bytes):
     return np.array(words, dtype="<u4").tobytes()
 
 def payload_size(embeddings, embedding_dim, h1, h2, output):
-    return (2 * embeddings * embedding_dim  # int16 embeddings
-            + h1 * embedding_dim * 2        # int8 fc1 weights
-            + 4 * h1                        # int32 fc1 bias
-            + 4 * (h2 * h1 + h2 + output * h2 + output))  # float32 fc2, fc3
+    return (2 * embeddings * embedding_dim
+            + h1 * embedding_dim * 2
+            + 4 * h1
+            + 4 * (h2 * h1 + h2 + output * h2 + output))
 
 def add_header(in_path, out_path, embedding_dim=384, h1=32, h2=32, output=1):
-    # Put a header in front of an old headerless *_q.bin. The size must match the
-    # stated shape exactly, so a file of another width is refused, not mislabelled.
     with open(in_path, "rb") as f:
         payload = f.read()
     embeddings = KING_BUCKETS * PIECE_PLANES * 64 + CASTLING_INPUTS
@@ -95,10 +86,6 @@ def board_to_indices(board: chess.Board, perspective: chess.Color):
     us = perspective
     them = not perspective
 
-    # Castling-right features. Under the horizontal mirror, kingside and queenside swap
-    # (the h-side rook becomes the a-side rook), so the slot within each pair must swap too
-    # (^1) to stay consistent with the mirrored piece features. nnue.h does the same
-    # (get_castling_embedding_index applies slot ^= 1 when mirrored).
     castling_base = 32 * 11 * 64
     swap = 1 if mirror else 0
 
@@ -331,8 +318,6 @@ def train():
     np.savez_compressed("nnue_params9.npz", **params)
 
 def compress():
-    # init.py only deduplicates across games in the opening; later repeats of a
-    # position are labelled again and removed here, keeping the first occurrence.
     from array import array
     from init import dedup_key
 
@@ -346,7 +331,6 @@ def compress():
             if not line:
                 continue
             try:
-                # Only the first two columns (fen, cp) are used here; result, game and Elo follow.
                 fen, cp_str = line.split("\t")[:2]
                 board = chess.Board(fen)
                 cp = int(cp_str)
@@ -373,31 +357,19 @@ def compress():
     np.save("labels.npy", np.array(labels_list, dtype=np.float32)[first])
 
 def convert():
-    # Quantized export. Layout must match parameters.cpp:
-    #   embedding int16, fc1.weight int8, fc1.bias int32, then fc2/fc3 float32.
-    #
-    # Training no longer clips fc1 weights. Instead, per fc1 output neuron o we
-    # divide its weight row + bias by a factor s_o just large enough to bring the
-    # row inside int8 range, and multiply the matching fc2 weight column (the one
-    # that consumes h1[o]) by s_o. ReLU commutes with positive scaling
-    # (relu(z / s) == relu(z) / s) and fc2 is stored as float32, so this
-    # reparameterization is exact: the engine evaluates the identical function,
-    # but fc1 now quantizes to int8 without saturating.
     data = np.load("nnue_params9.npz")
 
-    emb = data["embedding.weight"].astype(np.float64)   # [EMBEDDINGS, EMBEDDING_DIM]
-    fc1_w = data["fc1.weight"].astype(np.float64)       # [H1, INPUT]
-    fc1_b = data["fc1.bias"].astype(np.float64)         # [H1]
-    fc2_w = data["fc2.weight"].astype(np.float64)       # [H2, H1]
-    fc2_b = data["fc2.bias"].astype(np.float64)         # [H2]
+    emb = data["embedding.weight"].astype(np.float64)
+    fc1_w = data["fc1.weight"].astype(np.float64)
+    fc1_b = data["fc1.bias"].astype(np.float64)
+    fc2_w = data["fc2.weight"].astype(np.float64)
+    fc2_b = data["fc2.bias"].astype(np.float64)
 
-    # Per-neuron rescale so every fc1 weight lands in [-127, 127] after * QB.
-    # s_o >= 1, so neurons that already fit are left untouched.
     limit = 127.0 / QB
-    s = np.maximum(1.0, np.abs(fc1_w).max(axis=1) / limit)   # [H1]
+    s = np.maximum(1.0, np.abs(fc1_w).max(axis=1) / limit)
     fc1_w /= s[:, None]
     fc1_b /= s
-    fc2_w *= s[None, :]                                       # column o scales with h1[o]
+    fc2_w *= s[None, :]
 
     if s.max() > 1.0:
         n = int((s > 1.0).sum())
@@ -408,9 +380,6 @@ def convert():
     if fc1_clip:
         print(f"WARNING: {fc1_clip} fc1 weights still saturate int8 after rescale")
 
-    # Embedding int16 saturation. Individual rows are int16; the engine also sums
-    # up to ~32 active rows into an int16 accumulator (nnue.h), so keep an eye on
-    # this margin as the net/feature count grows — it can't be fixed by rescaling.
     emb_q = np.round(emb * QA)
     emb_clip = int((np.abs(emb_q) > 32767).sum())
     if emb_clip:
@@ -420,8 +389,6 @@ def convert():
     fc1_q = np.clip(fc1_q, -127, 127).astype("<i1")
     fc1_qb = np.round(fc1_b * (QA * QA) * QB).astype("<i4")
 
-    # Header sizes come from the trained tensors, so a net of a width the engine
-    # wasn't built for is refused at load time instead of being read as garbage.
     embeddings, embedding_dim = emb.shape
     h1, h2 = fc1_w.shape[0], fc2_w.shape[0]
     output = data["fc3.weight"].shape[0]
@@ -440,6 +407,5 @@ def convert():
         assert f.tell() == NET_HEADER_WORDS * 4 + payload
 
 if __name__ == "__main__":
-    # compress()
     train()
     convert()

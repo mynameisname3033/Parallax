@@ -23,8 +23,6 @@ static std::vector<std::string> split(const std::string& s)
 	return tokens;
 }
 
-// Parses a GUI-supplied integer without throwing. An out-of-range value is clamped
-// to [lo, hi]; anything that is not a number returns false and leaves `out` alone.
 static bool parse_int(const std::string& token, int64_t lo, int64_t hi, int64_t& out)
 {
 	int64_t value;
@@ -54,8 +52,6 @@ static void parse_into(const std::string& token, int64_t lo, int64_t hi, T& fiel
 		field = (T)value;
 }
 
-// Finds the legal move written as `action_str` (UCI long algebraic, e.g. e2e4, e1g1, e7e8q).
-// Returns 0 if it is not a legal move in this position.
 static uint16_t find_legal_action(const board& chess_board, std::string action_str)
 {
 	for (char& c : action_str)
@@ -95,8 +91,6 @@ void set_position(board& chess_board, const std::string& command)
 	{
 		++idx;
 
-		// A FEN has up to six fields; GUIs may leave out the trailing ones (the move
-		// counters, sometimes also castling and en passant), so read until "moves".
 		std::vector<std::string> fields;
 		while (idx < (int)tokens.size() && tokens[idx] != "moves" && fields.size() < 6)
 			fields.push_back(tokens[idx++]);
@@ -128,7 +122,6 @@ void set_position(board& chess_board, const std::string& command)
 
 			if (current_action == 0)
 			{
-				// Later moves would be played from the wrong position, so stop here.
 				uci_send("info string Illegal move " + action_str + ", ignoring it and the moves after it");
 				break;
 			}

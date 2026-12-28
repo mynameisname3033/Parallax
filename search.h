@@ -16,7 +16,6 @@ void stop_search();
 void ponderhit();
 uint16_t get_ponder_action();
 
-// bench: silence per-depth info lines, and read the node count of the last search.
 void set_search_output(bool enabled);
 uint64_t get_search_nodes();
 void uci_send(const std::string& line);

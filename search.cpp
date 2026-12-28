@@ -43,9 +43,6 @@ static int continuation_history_2[COLOR_NB][PIECE_NB][64][PIECE_NB][64];
 
 static int capture_history[COLOR_NB][PIECE_NB][64][PIECE_NB];
 
-// How far the network's score was off in earlier searches of similar positions, in
-// 1/CORR_GRAIN of a centipawn. Each table groups positions by a different key, and the
-// corrections of all of them are added up.
 enum correction_type { CORR_PAWN, CORR_MINOR, CORR_NON_PAWN_WHITE, CORR_NON_PAWN_BLACK, CORR_PREV_ACTION, CORR_NB };
 static int correction_history[CORR_NB][COLOR_NB][CORR_SIZE];
 
@@ -143,7 +140,6 @@ void init_LAR_table()
 	}
 }
 
-// Mate scores are stored in the TT relative to the node, not the root.
 static __forceinline int16_t score_to_tt(int score, int ply)
 {
 	if (score > MATE_THRESHOLD)
@@ -153,8 +149,6 @@ static __forceinline int16_t score_to_tt(int score, int ply)
 	return (int16_t)score;
 }
 
-// Score of a node that is_draw() called a draw: a checkmate on the move that reached
-// the 50-move limit still counts as checkmate.
 static int draw_or_mate_score(const board& chess_board, int ply)
 {
 	if (chess_board.halfmove_clock >= 100)
@@ -184,8 +178,6 @@ static __forceinline int clamp_eval(int score)
 	return std::clamp(score, -MATE_THRESHOLD, MATE_THRESHOLD);
 }
 
-// The network's score without any correction. This is what the TT stores: the corrections keep
-// changing, so they are added each time the score is used.
 static __forceinline int get_raw_eval(const board& chess_board, const NNUE& net)
 {
 	return clamp_eval(net.evaluate(chess_board));
@@ -209,7 +201,6 @@ static __forceinline int SEE(const board& chess_board, uint16_t action)
 	int to = to_sq(action);
 	int action_flags = flags(action);
 
-	// What the first capture wins: nothing if `to` is empty, unless it is en passant.
 	uint8_t captured = chess_board.squares[to];
 	int initial_victim_value = 0;
 	if (action_flags == EN_PASSANT)
@@ -362,7 +353,6 @@ static int quiescence(const board& chess_board, const NNUE& net, int alpha, int 
 
 	bool root_in_check = is_square_attacked(chess_board, chess_board.king_square[color], color ^ 1);
 
-	// In check there is no standing pat, so don't pay for an evaluation; -INF means "not computed".
 	int raw_eval = entry ? entry->static_eval : -INF;
 	if (raw_eval == -INF && !root_in_check)
 		raw_eval = get_raw_eval(chess_board, net);
@@ -912,8 +902,6 @@ static int negamax(const board& chess_board, const NNUE& net, int depth_remainin
 			if (search_aborted)
 				return 0;
 
-			// In a non-PV node the window is already null, so the re-search only differs
-			// (and is only needed) when the first search was reduced.
 			if (score > alpha && (is_pv || search_depth < new_depth))
 			{
 				int research_depth = std::max(new_depth, search_depth);
@@ -1103,9 +1091,6 @@ static __forceinline std::tuple<int, int, bool> choose_search_times(const go_par
 	if (time_left_ms <= 0)
 		return { MIN_THINKING_TIME_MS, MIN_THINKING_TIME_MS, true };
 
-	// What can really be spent on this move: the clock minus a margin for GUI/network lag.
-	// The increment is only credited after the move is made, so it must never push the
-	// budget past this, however large it is compared with the time left.
 	int available_ms = std::max(time_left_ms - MOVE_OVERHEAD_MS, 1);
 
 	int thinking_time_ms = time_left_ms / TIME_DIVISOR + (int)(inc_ms * (INC_FRACTION / 100.0f));
@@ -1296,8 +1281,6 @@ uint16_t get_best_action(const board& chess_board, action_list& legal_actions, c
 
 				search_alpha = std::max(search_alpha, score);
 
-				// Fail-high: the window is widened and the iteration re-searched below,
-				// so searching the remaining moves now would only waste time.
 				if (search_alpha >= search_beta)
 					break;
 			}
