@@ -66,11 +66,6 @@ struct transposition_table
 			delete[] table;
 		}
 
-		// Reallocates the table to (approximately, rounded down to a power
-		// of two clusters) the requested size in MB. Wipes all entries.
-		// The new table is allocated before the old one is freed: if the
-		// allocation fails, the current table is kept and false is returned.
-		// With no table yet, it falls back to smaller sizes until one fits.
 		__forceinline bool resize(int mb)
 		{
 			uint64_t bytes = (uint64_t)std::max(mb, 1) * 1024ull * 1024ull;

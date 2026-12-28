@@ -13,8 +13,6 @@ uint64_t zobrist_ep[8];
 
 void init_zobrist_rng()
 {
-	// Fixed seed: the keys must be the same in every run, or the transposition table
-	// collides differently each time and "bench" node counts are not reproducible.
 	std::mt19937_64 gen_64(0x5041524C4C415821ull);
 	std::uniform_int_distribution<uint64_t> distrib_64;
 

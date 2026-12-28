@@ -27,25 +27,14 @@ struct board
 	uint8_t squares[64];
 	uint64_t hash;
 
-	// Hashes of parts of the position, used as keys by the correction history: the pawns, the
-	// minor pieces with both kings, and each side's pieces other than pawns (king included).
 	uint64_t pawn_hash;
 	uint64_t minor_hash;
 	uint64_t non_pawn_hash[COLOR_NB];
 
-	// Hashes of the positions leading to this one, for repetition detection. The ring is shared
-	// by all boards so that copying a board stays cheap: each board owns the entries up to its
-	// own history_idx, and a copy that makes moves only writes after them. That fits copy-make
-	// search (a line is finished before its sibling starts), but only one thread at a time may
-	// make moves, and a board must not be used again after a copy of it has made more than
-	// HISTORY_SLOTS - REPETITION_SLOTS moves.
 	static constexpr int HISTORY_SLOTS = 1024;
 	static inline uint64_t history[HISTORY_SLOTS];
 	unsigned history_idx;
 
-	// Positions since the last irreversible move, this one included. Only the newest
-	// REPETITION_SLOTS are looked at, which is plenty since a repetition that old cannot
-	// change the search.
 	static constexpr int REPETITION_SLOTS = 128;
 	int repetition_idx;
 	int halfmove_clock;
@@ -85,7 +74,6 @@ struct board
 			halfmove_clock = 0;
 		}
 
-		// Every rank must describe exactly 8 squares, and there must be 8 ranks.
 		int rank = 7;
 		int file = 0;
 
@@ -156,8 +144,6 @@ struct board
 			}
 		}
 
-		// Drop castling rights the FEN claims but the pieces don't allow: castling
-		// would otherwise move a rook that isn't there.
 		if (squares[4] != create_full_piece(WHITE, KING))
 			castling_rights &= ~(CASTLE_WHITE_KINGSIDE_RIGHT | CASTLE_WHITE_QUEENSIDE_RIGHT);
 		if (squares[7] != create_full_piece(WHITE, ROOK))
@@ -183,7 +169,6 @@ struct board
 
 			en_passant_square = rank * 8 + file;
 
-			// As in make_action: drop an en passant square no pawn can capture onto.
 			if (!(pawn_attacks[side_to_move ^ 1][en_passant_square] & pieces[side_to_move][PAWN]))
 				en_passant_square = -1;
 		}
@@ -206,7 +191,6 @@ struct board
 		return true;
 	}
 
-	// Adds the piece to, or removes it from, the correction history keys it belongs to.
 	__forceinline void toggle_correction_hashes(int color, int piece, int square)
 	{
 		uint64_t key = zobrist_piece[color][piece][square];
@@ -317,8 +301,6 @@ struct board
 				return;
 			}
 
-			// Only record an en passant square when an enemy pawn could capture onto it, so
-			// positions that differ only by an unusable en passant square hash the same.
 			if (action_flags == DOUBLE_PAWN)
 			{
 				int ep_square = color == WHITE ? to - 8 : to + 8;
@@ -494,7 +476,6 @@ struct board
 
 		for (int i = start; i >= oldest; i -= 2)
 		{
-			// This position is number repetition_idx - 1 and sits at history_idx.
 			if (history[(history_idx - (repetition_idx - 1 - i)) & (HISTORY_SLOTS - 1)] == hash)
 			{
 				if (i >= root_idx)

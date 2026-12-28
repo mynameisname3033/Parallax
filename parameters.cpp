@@ -29,7 +29,7 @@ alignas(32) float* __restrict fc3_b = nullptr;
 
 void init_parameters()
 {
-	HRSRC res = FindResourceW(nullptr, reinterpret_cast<LPCWSTR>(static_cast<ULONG_PTR>(NNUE_RESOURCE_ID)), reinterpret_cast<LPCWSTR>(static_cast<ULONG_PTR>(10)) /* RT_RCDATA */);
+	HRSRC res = FindResourceW(nullptr, reinterpret_cast<LPCWSTR>(static_cast<ULONG_PTR>(NNUE_RESOURCE_ID)), reinterpret_cast<LPCWSTR>(static_cast<ULONG_PTR>(10)));
 	HGLOBAL hres = res ? LoadResource(nullptr, res) : nullptr;
 	const unsigned char* data = hres ? static_cast<const unsigned char*>(LockResource(hres)) : nullptr;
 	if (!data)
@@ -39,8 +39,6 @@ void init_parameters()
 	}
 	const size_t size = SizeofResource(nullptr, res);
 
-	// Check the header against the sizes this build was compiled with; refuse anything
-	// that doesn't match exactly, so a net of another shape can't load as garbage.
 	constexpr size_t header_bytes = sizeof(uint32_t) * NET_HEADER_WORDS;
 	constexpr size_t payload_bytes =
 		sizeof(int16_t) * EMBEDDINGS * EMBEDDING_DIM +
@@ -105,7 +103,7 @@ void init_parameters()
 	size_t offset = header_bytes;
 
 	embeddings = (int16_t*)_mm_malloc(sizeof(int16_t) * EMBEDDINGS * EMBEDDING_DIM, 32);
-	fc1_w = (int8_t*)_mm_malloc(sizeof(int8_t) * H1 * INPUT, 64); // four inputs = two cache lines
+	fc1_w = (int8_t*)_mm_malloc(sizeof(int8_t) * H1 * INPUT, 64);
 	fc1_b = (int32_t*)_mm_malloc(sizeof(int32_t) * H1, 32);
 	fc2_w = (float*)_mm_malloc(sizeof(float) * H2 * H1, 32);
 	fc2_b = (float*)_mm_malloc(sizeof(float) * H2, 32);
@@ -121,7 +119,6 @@ void init_parameters()
 
 	read(embeddings, sizeof(int16_t), EMBEDDINGS * EMBEDDING_DIM);
 
-	// The file stores the first layer row by row; see parameters.h for the layout used here.
 	std::vector<int8_t> file_w(H1 * INPUT);
 	std::vector<int32_t> file_b(H1);
 	read(file_w.data(), sizeof(int8_t), H1 * INPUT);
@@ -139,8 +136,6 @@ void init_parameters()
 			(w > 0 ? positive : negative) += std::abs((int)w);
 		}
 
-		// forward() sums in 32 bits, with inputs worth at most 127 * 512 < QA * QA each.
-		// Intermediate wraparound is harmless, but the true sum has to fit.
 		if (std::max(positive, negative) * QA * QA + std::abs((int64_t)file_b[o]) > INT32_MAX)
 		{
 			std::cerr << "Embedded NNUE first layer output " << o << " can overflow 32 bits." << std::endl;

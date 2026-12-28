@@ -17,7 +17,6 @@
 #include "parameters.h"
 #include "options.h"
 
-// PARALLAX_VERSION (e.g. 1.0.1) is injected by the build from ParallaxVersion in Chess.vcxproj.
 #define PARALLAX_STR2(x) #x
 #define PARALLAX_STR(x) PARALLAX_STR2(x)
 #ifdef PARALLAX_VERSION
@@ -79,8 +78,6 @@ static std::vector<std::string> split(const std::string& s)
 	return tokens;
 }
 
-// Fixed positions for "bench": openings, middlegames and endgames, each with at least
-// two legal moves (a single legal move returns without searching).
 static const char* const BENCH_FENS[] =
 {
 	"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -138,10 +135,6 @@ static const char* const BENCH_FENS[] =
 static constexpr int BENCH_DEFAULT_DEPTH = 11;
 static constexpr int BENCH_HASH_MB = 16;
 
-// Searches every bench position to a fixed depth from a cleared state (TT, histories) and
-// prints the total node count and speed. The node count depends only on the search and
-// evaluation, not on the machine or the Hash option, so a pure speed change must keep it
-// exactly the same. Must not be called while a search is running.
 static void run_bench(int depth)
 {
 	if (!resize_tt(BENCH_HASH_MB))
@@ -191,7 +184,6 @@ static void run_bench(int depth)
 	out << "Nodes/second   : " << nps;
 	uci_send(out.str());
 
-	// Back to the user's Hash size and a clean state for the next game.
 	if (!resize_tt(HASH_MB))
 		uci_send("info string Could not reallocate " + std::to_string(HASH_MB) + " MB for Hash after bench; using " + std::to_string(BENCH_HASH_MB) + " MB");
 	reset_engine();
@@ -214,7 +206,6 @@ int main(int argc, char* argv[])
 	init_LAR_table();
 	reset_engine();
 
-	// "Parallax.exe bench [depth]": run the bench and exit (for scripts and OpenBench-style use).
 	if (argc >= 2 && std::string(argv[1]) == "bench")
 	{
 		std::vector<std::string> args(argv + 1, argv + argc);
@@ -246,7 +237,6 @@ int main(int argc, char* argv[])
 	{
 		if (input == "uci")
 		{
-			// Built up and sent in one piece, under the output lock like every other reply.
 			std::ostringstream out;
 
 			out << "id name Parallax " << PARALLAX_VER_STR << '\n';
@@ -257,8 +247,6 @@ int main(int argc, char* argv[])
 			out << "option name MoveOverhead type spin default 30 min 0 max 5000" << '\n';
 
 #ifdef PARALLAX_TUNING
-			// Tuning parameters are only advertised in tuning builds. They are always
-			// accepted via setoption (see option_map), just not listed here.
 			out << "option name MAX_THINKING_TIME_MS type spin default 15000 min 0 max 10000000" << '\n';
 			out << "option name MIN_THINKING_TIME_MS type spin default 5 min 0 max 10000000" << '\n';
 			out << "option name TIME_DIVISOR type spin default 25 min 1 max 500" << '\n';
@@ -503,8 +491,6 @@ int main(int argc, char* argv[])
 		}
 	}
 
-	// stdin can close (EOF) mid-search without a "quit"; stop the worker before freeing
-	// the weights it reads, and so std::thread's destructor doesn't call std::terminate.
 	join_search();
 	destroy_parameters();
 	return 0;

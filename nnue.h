@@ -25,29 +25,20 @@ struct NNUE
 			uint8_t square;
 		};
 
-		// Lazily updated: after set_move() these are only filled in once evaluate() needs them,
-		// so positions that are never evaluated cost almost nothing.
 		alignas(32) mutable int16_t accumulator[COLOR_NB][EMBEDDING_DIM];
 		mutable bool accumulator_ready[COLOR_NB];
 
-		// Network output per side to move (a null move is searched on the same NNUE object).
 		mutable bool output_ready[COLOR_NB];
 		mutable int output[COLOR_NB];
 
-		// How this position differs from *parent. The parent lives in the caller's stack frame
-		// for as long as this object is used.
 		const NNUE* parent;
 		piece_on_square added[2];
 		piece_on_square removed[2];
 		uint8_t added_count;
 		uint8_t removed_count;
 		uint8_t lost_castling_rights;
-		uint8_t moved_king_color; // COLOR_NB if the move was not a king move
+		uint8_t moved_king_color;
 
-		// The last accumulator built for each perspective and own-king square, with the pieces it
-		// was built from. A king move changes every index of its own perspective; starting from
-		// the entry for the new square only costs the pieces that differ. Used by the search
-		// thread only.
 		struct refresh_entry
 		{
 			alignas(32) int16_t accumulator[EMBEDDING_DIM];
@@ -159,10 +150,8 @@ struct NNUE
 			return embeddings + (size_t)index * EMBEDDING_DIM;
 		}
 
-		// dst = src + every row in `add` - every row in `sub`, in one pass. dst may equal src.
 		static __forceinline void apply_rows(int16_t* dst, const int16_t* src, const int16_t* const* add, int add_count, const int16_t* const* sub, int sub_count)
 		{
-			// A quiet move and a capture: by far the most common cases.
 			if (add_count == 1 && (sub_count == 1 || sub_count == 2))
 			{
 				const int16_t* add_0 = add[0];
@@ -195,7 +184,6 @@ struct NNUE
 				return;
 			}
 
-			// Any number of rows: keep a block of 8 registers loaded while going through them.
 			constexpr int BLOCK = 8 * 16;
 			static_assert(EMBEDDING_DIM % BLOCK == 0);
 
@@ -219,14 +207,12 @@ struct NNUE
 			}
 		}
 
-		// Builds one perspective from the refresh cache instead of from the parent.
 		__declspec(noinline) void refresh_accumulator(const board& chess_board, int perspective) const
 		{
 			uint8_t king_square = chess_board.king_square[perspective];
 			bool mirror = perspective_mirror(king_square, perspective);
 			refresh_entry& entry = refresh_cache[perspective][king_square];
 
-			// Up to 32 pieces and 4 castling rights either way.
 			const int16_t* add[36];
 			const int16_t* sub[36];
 			int add_count = 0;
@@ -271,8 +257,6 @@ struct NNUE
 			accumulator_ready[perspective] = true;
 		}
 
-		// Fills in one perspective: walks back to the nearest ancestor that has it, then applies
-		// the moves since then. If this side's king moved on the way, refreshes instead.
 		__forceinline void ensure_accumulator(const board& chess_board, int perspective) const
 		{
 			if (accumulator_ready[perspective])
@@ -294,7 +278,6 @@ struct NNUE
 				node = node->parent;
 			}
 
-			// This side's king has not moved since `node`, so one king square serves the whole path.
 			uint8_t king_square = chess_board.king_square[perspective];
 			bool mirror = perspective_mirror(king_square, perspective);
 
@@ -333,7 +316,6 @@ struct NNUE
 		}
 
 	public:
-		// Needs both accumulators to be ready: call it after build_accumulator(), or use evaluate().
 		__forceinline int forward(int color) const
 		{
 			const int16_t* __restrict us = accumulator[color];
@@ -343,8 +325,6 @@ struct NNUE
 			const __m256i qa = _mm256_set1_epi16((short)QA);
 			const __m256i half_step = _mm256_set1_epi16(256);
 
-			// Clamped inputs, squared and rounded to 7 bits: 0..127 in steps of 512. That loses a
-			// little precision, but lets the int8 weights be used without widening them first.
 			alignas(32) uint8_t squared[INPUT];
 
 			for (int half = 0; half < 2; ++half)
@@ -356,11 +336,9 @@ struct NNUE
 					__m256i lo = _mm256_min_epi16(_mm256_max_epi16(_mm256_load_si256((const __m256i*)(in + i)), zero), qa);
 					__m256i hi = _mm256_min_epi16(_mm256_max_epi16(_mm256_load_si256((const __m256i*)(in + i + 16)), zero), qa);
 
-					// 255 * 255 + 256 still fits an unsigned 16-bit lane.
 					lo = _mm256_srli_epi16(_mm256_add_epi16(_mm256_mullo_epi16(lo, lo), half_step), 9);
 					hi = _mm256_srli_epi16(_mm256_add_epi16(_mm256_mullo_epi16(hi, hi), half_step), 9);
 
-					// packus works per 128-bit lane; the permute restores the order.
 					__m256i packed = _mm256_permute4x64_epi64(_mm256_packus_epi16(lo, hi), 0xD8);
 					_mm256_store_si256((__m256i*)(squared + half * EMBEDDING_DIM + i), packed);
 				}
@@ -379,14 +357,12 @@ struct NNUE
 				const __m256i group = _mm256_set1_epi32(group_bits);
 				const __m256i* w = (const __m256i*)(fc1_w + (size_t)i * H1);
 
-				// maddubs can't saturate: 2 * 127 * 128 = 32512.
 				a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(_mm256_maddubs_epi16(group, _mm256_load_si256(w + 0)), ones));
 				a1 = _mm256_add_epi32(a1, _mm256_madd_epi16(_mm256_maddubs_epi16(group, _mm256_load_si256(w + 1)), ones));
 				a2 = _mm256_add_epi32(a2, _mm256_madd_epi16(_mm256_maddubs_epi16(group, _mm256_load_si256(w + 2)), ones));
 				a3 = _mm256_add_epi32(a3, _mm256_madd_epi16(_mm256_maddubs_epi16(group, _mm256_load_si256(w + 3)), ones));
 			}
 
-			// Back to the scale of the exact squares, which is the scale of the biases.
 			const __m256i* bias = (const __m256i*)fc1_b;
 			a0 = _mm256_add_epi32(_mm256_slli_epi32(a0, 9), _mm256_load_si256(bias + 0));
 			a1 = _mm256_add_epi32(_mm256_slli_epi32(a1, 9), _mm256_load_si256(bias + 1));
@@ -470,8 +446,6 @@ struct NNUE
 			}
 		}
 
-		// Makes this the network state after `action`, played on prev_board to reach new_board.
-		// Only records the change; `previous` must outlive this object.
 		__forceinline void set_move(const NNUE& previous, const board& new_board, const board& prev_board, uint16_t action)
 		{
 			parent = &previous;
@@ -512,7 +486,6 @@ struct NNUE
 			}
 		}
 
-		// Network score of chess_board, the position this object stands for, for the side to move.
 		__forceinline int evaluate(const board& chess_board) const
 		{
 			int color = chess_board.side_to_move;
