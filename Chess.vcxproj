@@ -74,7 +74,7 @@
     <ParallaxVersion>1.1.2</ParallaxVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <TargetName>Parallax-v$(ParallaxVersion)</TargetName>
+    <TargetName>Parallax-$(ParallaxVersion)</TargetName>
     <OutDir>$(SolutionDir)build\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(SolutionDir)build\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>

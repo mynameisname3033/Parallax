@@ -98,7 +98,7 @@ More technical details and updated performance results will be documented as the
 Open PowerShell in the folder containing the engine and run the file you downloaded, replacing `<version>` with its version number:
 
 ```text
-.\Parallax-v<version>.exe
+.\Parallax-<version>.exe
 ```
 
 Then enter these commands one line at a time:
@@ -135,5 +135,5 @@ To build:
 ## Documentation, attribution and license
 
 - **Documentation:** [Parallax Details](docs/Parallax%20Details.md) explains how the existing engine works and the decisions behind it.
-- **Attribution:** I originally wrote Parallax by hand, with moderate feedback and review from an LLM (Claude). More recently, I have also been using Claude to review certain parts of the code further like NNUE structure and dataset generation process and brainstorm along with me more. v1.1.0 was the first public release to include some of the results; v1.0.2 and earlier predate it.
+- **Attribution:** I originally wrote Parallax by hand, with moderate feedback and review from an LLM (Claude). More recently, I have also been using Claude to review certain parts of the code further like NNUE structure and dataset generation process and brainstorm along with me more. 1.1.0 was the first public release to include some of the results; 1.0.2 and earlier predate it.
 - **License:** Parallax is available under the [MIT License](LICENSE).
