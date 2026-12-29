@@ -247,7 +247,7 @@ int main(int argc, char* argv[])
 			out << "option name MoveOverhead type spin default 30 min 0 max 5000" << '\n';
 
 #ifdef PARALLAX_TUNING
-			out << "option name MAX_THINKING_TIME_MS type spin default 15000 min 0 max 10000000" << '\n';
+			out << "option name MAX_THINKING_TIME_MS type spin default 10000000 min 0 max 10000000" << '\n';
 			out << "option name MIN_THINKING_TIME_MS type spin default 5 min 0 max 10000000" << '\n';
 			out << "option name TIME_DIVISOR type spin default 25 min 1 max 500" << '\n';
 
@@ -262,7 +262,7 @@ int main(int argc, char* argv[])
 			out << "option name MAX_INSTABILITY_FACTOR type spin default 150 min 100 max 500" << '\n';
 			out << "option name STABILITY_DECREMENT type spin default 2 min 0 max 50" << '\n';
 			out << "option name MAX_STABILITY_STEPS type spin default 5 min 0 max 50" << '\n';
-			out << "option name MIN_TIME_FACTOR type spin default 40 min 1 max 100" << '\n';
+			out << "option name MIN_TIME_FACTOR type spin default 70 min 1 max 100" << '\n';
 			out << "option name SOFT_TO_HARD_MULTIPLIER type spin default 2 min 1 max 10" << '\n';
 
 			out << "option name GEN_AGE_WEIGHT type spin default 8 min 0 max 256" << '\n';
